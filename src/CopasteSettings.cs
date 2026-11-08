@@ -65,6 +65,11 @@ namespace Copaste
         public const string kRotateRightAction = "CopasteRotateRight";
         public const string kRotateLeftFineAction = "CopasteRotateLeftFine";
         public const string kRotateRightFineAction = "CopasteRotateRightFine";
+        public const string kMirrorAction = "CopasteMirror";
+        public const string kMatchAngleAction = "CopasteMatchAngle";
+        public const string kPasteInPlaceAction = "CopastePasteInPlace";
+        public const string kRaiseFineAction = "CopasteRaiseFine";
+        public const string kLowerFineAction = "CopasteLowerFine";
 
         public CopasteSettings(IMod mod)
             : base(mod)
@@ -83,6 +88,17 @@ namespace Copaste
         [SettingsUISection(kKeybindingsTab, kClipboardGroup)]
         public ProxyBinding PasteBinding { get; set; }
 
+        [SettingsUIKeyboardBinding(BindingKeyboard.V, kPasteInPlaceAction, ctrl: true, shift: true)]
+        [SettingsUISection(kKeybindingsTab, kClipboardGroup)]
+        public ProxyBinding PasteInPlaceBinding { get; set; }
+
+        // Ogledalo je u izradi: veza postoji (prevodi je pominju), ali je
+        // skrivena i taster ništa ne radi dok se ne doradi.
+        [SettingsUIKeyboardBinding(BindingKeyboard.M, kMirrorAction)]
+        [SettingsUISection(kKeybindingsTab, kClipboardGroup)]
+        [SettingsUIHidden]
+        public ProxyBinding MirrorBinding { get; set; }
+
         [SettingsUIKeyboardBinding(BindingKeyboard.Delete, kDeleteAction)]
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]
         public ProxyBinding DeleteBinding { get; set; }
@@ -95,23 +111,34 @@ namespace Copaste
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]
         public ProxyBinding LowerBinding { get; set; }
 
+        // Fini korak visine: tap 10 cm, držanje sporo.
+        [SettingsUIKeyboardBinding(BindingKeyboard.PageUp, kRaiseFineAction, ctrl: true)]
+        [SettingsUISection(kKeybindingsTab, kEditingGroup)]
+        public ProxyBinding RaiseFineBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.PageDown, kLowerFineAction, ctrl: true)]
+        [SettingsUISection(kKeybindingsTab, kEditingGroup)]
+        public ProxyBinding LowerFineBinding { get; set; }
+
         // Rotacija tasterima: držanje okreće ravnomerno, fina varijanta
         // sporije. Četiri zasebne veze (ne "Shift kao modifikator u kodu"),
         // da svaka bude vidljiva i promenljiva u Options i da ne zavisi od
         // toga kako igra tretira držani modifikator uz golu vezu.
-        [SettingsUIKeyboardBinding(BindingKeyboard.Comma, kRotateLeftAction)]
+        // Podrazumevano ; i ': tačka je igrin taster za foto režim, pa je
+        // zarez/tačka par neupotrebljiv za držanje.
+        [SettingsUIKeyboardBinding(BindingKeyboard.Semicolon, kRotateLeftAction)]
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]
         public ProxyBinding RotateLeftBinding { get; set; }
 
-        [SettingsUIKeyboardBinding(BindingKeyboard.Period, kRotateRightAction)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.Quote, kRotateRightAction)]
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]
         public ProxyBinding RotateRightBinding { get; set; }
 
-        [SettingsUIKeyboardBinding(BindingKeyboard.Comma, kRotateLeftFineAction, shift: true)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.Semicolon, kRotateLeftFineAction, ctrl: true)]
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]
         public ProxyBinding RotateLeftFineBinding { get; set; }
 
-        [SettingsUIKeyboardBinding(BindingKeyboard.Period, kRotateRightFineAction, shift: true)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.Quote, kRotateRightFineAction, ctrl: true)]
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]
         public ProxyBinding RotateRightFineBinding { get; set; }
 
@@ -138,6 +165,10 @@ namespace Copaste
         [SettingsUIKeyboardBinding(BindingKeyboard.Home, kMatchHeightAction)]
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]
         public ProxyBinding MatchHeightBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.Home, kMatchAngleAction, shift: true)]
+        [SettingsUISection(kKeybindingsTab, kEditingGroup)]
+        public ProxyBinding MatchAngleBinding { get; set; }
 
         [SettingsUIKeyboardBinding(BindingKeyboard.UpArrow, kNudgeUpAction, ctrl: true)]
         [SettingsUISection(kKeybindingsTab, kNudgeGroup)]
@@ -169,6 +200,11 @@ namespace Copaste
 
         [SettingsUISection(kGeneralTab, kBehaviorGroup)]
         public bool AnarchyPaste { get; set; } = true;
+
+        // Copy odmah stavlja kopiju na kursor (paste mod), bez koraka Paste.
+        // Isključeno podrazumevano: postojeći korisnici znaju Copy pa Paste.
+        [SettingsUISection(kGeneralTab, kBehaviorGroup)]
+        public bool PreviewAfterCopy { get; set; } = false;
 
         // Izgled panela: nas potpis ili cista igrina paleta (getovi kroz
         // igrine CSS varijable — korisnici su trazili vanila izgled).
@@ -205,6 +241,19 @@ namespace Copaste
 
         [SettingsUIHidden]
         public int PanelY { get; set; } = -1;
+
+        // Razvojni log gestova (Copaste[dev] linije). U izdanju isključen;
+        // uključuje se ručno u Copaste.coc kad treba trag gestova.
+        [SettingsUIHidden]
+        public bool VerboseLog { get; set; } = false;
+
+        // Sklopljene kartice panela (bit po kartici), pamti se između sesija.
+        // Podrazumevano je otvorena samo Selection (bit 1); Clipboard 4,
+        // Edit 8, Align 16 i Blueprints 32 su sklopljene dok ih igrač ne otvori.
+        [SettingsUIHidden]
+        public int PanelFolds { get; set; } = kDefaultPanelFolds;
+
+        public const int kDefaultPanelFolds = 4 | 8 | 16 | 32;
 
         // Paste izgled: false = nalepljeni prop zadržava boju/varijaciju originala,
         // true = igra bira nasumično (staro ponašanje).
@@ -248,6 +297,10 @@ namespace Copaste
         [SettingsUIHidden]
         public bool RoadSnapPaste { get; set; } = true;
 
+        // Hvatanje otvorenog kraja nalepljenog puta za postojeći čvor.
+        [SettingsUIHidden]
+        public bool RoadEndSnapPaste { get; set; } = true;
+
         // Marquee sme da hvata i propove koji pripadaju zgradama (klik ih
         // uvek može izabrati, ovo otvara samo box select). Default isključeno.
         [SettingsUIHidden]
@@ -263,6 +316,7 @@ namespace Copaste
         {
             ModLanguage = ModLanguageOption.Auto;
             AnarchyPaste = true;
+            PreviewAfterCopy = false;
             PanelTheme = PanelThemeOption.Copaste;
             PanelScale = 100;
             TextScale = 100;
@@ -271,6 +325,8 @@ namespace Copaste
             SelectionListMax = 50;
             PanelX = -1;
             PanelY = -1;
+            VerboseLog = false;
+            PanelFolds = kDefaultPanelFolds;
             RandomPasteVariation = false;
             PasteKeepShape = false;
             SelectProps = true;
@@ -281,6 +337,7 @@ namespace Copaste
             SelectFences = false;
             SelectNetworks = false;
             RoadSnapPaste = true;
+            RoadEndSnapPaste = true;
             SelectBuildingProps = false;
         }
     }

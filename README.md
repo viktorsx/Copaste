@@ -37,7 +37,8 @@ with every detail is in [docs/features.md](docs/features.md).
 
 ### 📋 Copy, paste & blueprints
 
-- **Copy & paste with preview** - the copied group follows your mouse as a ghost preview; click to place, as many times as you like
+- **Copy & paste with preview** - the copied group follows your mouse as a ghost preview; click to place, as many times as you like. Copy flashes the selection green and plays a sound; the **Instant paste** switch puts the copy on the cursor right away
+- **Paste in place** - **Ctrl+Shift+V** or the **In place** button puts the copy exactly where it was copied from, Ctrl+arrows nudge it into position, a click places it
 - **Layout preserved** - relative positions, rotations, and heights above terrain are kept exactly as in the original group
 - **Original colors kept on paste** - pasted props keep the source prop's color variation *and* any custom color picked in the game's Customization tab; a blue bench stays blue. An Original/Random toggle in the panel restores the old randomized behavior. The ghost preview shows the real colors too
 - **Paste onto roads & paths** - the group lifts to the surface you point at
@@ -50,26 +51,27 @@ with every detail is in [docs/features.md](docs/features.md).
 - **Group rotation** - hold right mouse button and drag to rotate a selection (or the paste preview) around its center
 - **Per-prop touch-ups** - **Alt+drag** moves a single prop out of the selection; **Alt+mouse wheel** spins every selected prop around its own axis (great after a Line align)
 - **Align tools** - **Line** turns a messy selection into a tidy row (straight line, equal gaps, all props rotated the same way); **To prop** does the same anchored to a reference prop you click; **Circle** arranges the selection evenly on a circle. Afterwards, `[` and `]` (or the panel stepper) resize the layout live - the gap can also be typed in exact meters
-- **Nudge & snap** - fine-position the selection with Ctrl+arrows, drop it back to terrain with End
+- **Nudge & snap** - fine-position the selection with Ctrl+arrows, drop it back to terrain with End. **Ctrl** is the precision modifier everywhere: Ctrl+PgUp/PgDn move 10 cm, Ctrl with the rotate keys turns slowly
+- **Align to object** - **Height** levels the selection with a reference object you click, **Rotation** turns every selected object in place to that object's angle
 - **Delete** - remove the whole selection with one key. Combined with marquee + type filter it makes bulk cleanup trivial: box-select an area, press **T** on a tree to keep only that tree type, hit **Delete** - a whole overgrown forest gone in three clicks (Ctrl+Z brings it back, growth stages preserved). Up to 500 objects per press; a larger selection is refused with the error sound, because a one-frame removal that big can crash the game itself
 - **Undo & Redo** - Ctrl+Z reverts the last action (move, rotate, align, height change, delete, paste, relocate), up to 32 steps back; Ctrl+Y re-applies it. Deleted trees come back with their original growth stage and colors; deleted buildings are rebuilt complete with pavement and driveways (fresh residents move in - simulation state is not copied)
 
 ### 🏠 Buildings & surfaces
 
-- **Buildings** *(new in 1.1.0)* - move, rotate, raise/lower, copy, paste, blueprint and delete whole buildings **with everything they own**: driveways, pavements, purchased upgrades and attached props move as one piece. A **Relocate** mode walks the selected building to a new spot with live road snapping; **Road snap** also auto-faces pasted buildings to the nearest road. Buildings under construction can be deleted (with undo) but not moved
+- **Buildings** *(new in 1.1.0)* - move, rotate, raise/lower, copy, paste, blueprint and delete whole buildings **with everything they own**: driveways, pavements, purchased upgrades and attached props move as one piece. A **Relocate** mode walks the selected building to a new spot with live road snapping; **Snap buildings to roads** also auto-faces pasted buildings to the nearest road. Pasted buildings are finished at once, even while the game is paused. Buildings under construction can be deleted (with undo) but not moved
 - **Building elements toggle** - lets selection reach elements owned by buildings, each following its filter chip: props, trees and decals (delete or rearrange them - deleted ones stay deleted for the whole session even when the building is moved or relocated) and **lot surfaces** (select and delete with undo - deleting a decoration surface also removes whatever it keeps spawning on the lot). With the toggle off, nothing building-owned can be selected, not even by click
 - **Painted surfaces** - select by click or marquee, move with the selection, copy/paste, delete with undo, and save into blueprints
 
 ### 🛣️ Fences, roads & networks
 
 - **Fences** *(new in 1.2.0)* - standalone fences and hedges select, move, copy/paste, blueprint and delete like everything else; chained fences stay connected while moving, and curve handles bend them into any shape
-- **Roads & networks** *(new in 1.2.0)* - select nodes and segments, move whole interchanges with curvature preserved, and copy/paste roads that **weld into a real network**: intersections form, upgrades (tree rows, wide sidewalks...) come along, and junction state - roundabouts, traffic lights, stop signs - is rebuilt on the copy. Undo/redo covers it all, including pieces the game splits at tunnel portals
-- **Curve editing** - select a single fence or road segment and handles appear on its curve: click one to select it, drag to bend or move the end, PgUp/PgDn to raise exactly that point. A **tap on Alt** straightens selected middle nodes into a perfect line, **Alt+drag** slides a node along it, and a small **triangle at each joint between two segments** cycles it through center/left/right lane alignment - on a lane transition that gives the classic highway-exit look in one click
+- **Roads & networks** *(new in 1.2.0)* - select nodes and segments, move whole interchanges with curvature preserved, and copy/paste roads that **weld into a real network**: intersections form, upgrades (tree rows, wide sidewalks...) come along, and junction state - roundabouts, traffic lights, stop signs - is rebuilt on the copy. Undo/redo covers it all, including pieces the game splits at tunnel portals. A free end of a pasted road **snaps onto a nearby junction or dead end and connects** to it when placed
+- **Curve editing** - select a single fence or road segment and handles appear on its curve: click one to select it, drag to bend or move the end, PgUp/PgDn to raise exactly that point. The centre line of a road segment bends it, the rest of the carriageway moves the whole segment; a fence bends from the blue circle at its middle and moves from anywhere else. A **tap on Alt** straightens selected middle nodes into a perfect line, **Alt+drag** slides a node along it, and a small **triangle at each joint between two segments** cycles it through center/left/right lane alignment - on a lane transition that gives the classic highway-exit look in one click
 - **Underground mode** *(new in 1.2.0)* - press **U** and the view flips to the game's underground look: selection reaches only what is below ground (metro, tunnels), so a box over a tunnel can never grab the trees above it - and vice versa
 
 ### 🎛️ Interface & languages
 
-- **Toolbar button + panel** - a top-left toolbar button toggles the tool; the panel (draggable, remembers its position) shows counters, the selected prop's name, a per-prop list for selections up to 50 (hover rings the prop in the world, click isolates it), align controls and your blueprints. The **?** in the header lists every gesture and key
+- **Toolbar button + panel** - a top-left toolbar button toggles the tool; the panel (draggable, remembers its position) shows counters, the selected prop's name with the type filter toggle, a per-prop list for selections up to 50 (hover rings the prop in the world, click isolates it), align controls and your blueprints. Every card folds with a click on its title and the panel remembers which ones are open. The **?** in the header lists every gesture and key
 - **Panel your way** - a **Vanilla theme** option renders the panel in the game's own look, **Panel size** (80-125%) scales the whole panel and a separate **Text size** (90-130%) grows just the lettering
 - **Rebindable hotkeys** - all shortcuts can be changed in Options → Copaste → Key bindings
 - **English, German, French, Serbian, Simplified Chinese, Japanese and Russian** localization - and a **Mod language** option that pins the mod to its own language, independent of the game's
@@ -91,25 +93,27 @@ included, is in [docs/commands.md](docs/commands.md).
 | Clear selection | **Click on empty ground** |
 | Copy selection | **Ctrl+C** |
 | Paste (preview follows mouse) | **Ctrl+V**, then **left click** to place - repeat to stamp multiple copies |
-| Rotate selection / paste preview | **Hold right mouse button + drag** (hold **Alt** to snap to 45°) |
-| Rotate with keys | **, and .** turn steadily while held, **Shift + , / .** slowly for fine placement; the panel buttons rotate by the angle typed in **Rotate by** (45° when empty) |
+| Paste in place | **Ctrl+Shift+V** or the **In place** button - the copy sits where it was copied from, **Ctrl + arrows** nudge it, click places it |
+| Rotate selection / paste preview | **Hold right mouse button + drag** (hold **Alt** to snap to the **Rotate by** angle, 45° when the field is empty) |
+| Rotate with keys | **; and '** turn steadily while held, **Ctrl + ; / '** slowly for fine placement; the panel buttons rotate by the angle typed in **Rotate by** (45° when empty) |
 | Spin each prop around its own axis | **Alt + mouse wheel** (15° per notch) |
 | Align: tidy row | **Line** panel button - straight line, equal gaps, uniform rotation |
 | Align: row through a reference prop | **To prop** panel button, then click the reference prop (RMB cancels) |
 | Align: circle | **Circle** panel button (3+ props) |
 | Adjust align gap live | **[** and **]** while an align button glows, or the panel stepper (type a number + Enter for exact meters) |
-| Raise / lower selection or paste preview | **Page Up / Page Down** (hold for continuous) |
+| Raise / lower selection or paste preview | **Page Up / Page Down** (hold for continuous), **Ctrl + Page Up / Page Down** for 10 cm steps |
 | Delete selection | **Delete** |
 | Undo last action | **Ctrl+Z** (works in paste mode too - removes the last stamp) |
 | Redo | **Ctrl+Y** |
 | Underground view | **U** or the panel button - selection reaches only what is below ground |
 | Straighten road nodes | **Tap Alt** (clean press-and-release) - selected middle nodes snap onto the line between their neighbours, segments straighten |
 | Slide a road node | **Alt + drag the selected node** - a middle node slides along the line between its neighbours, an end node along the road's own direction |
-| Bend a curve | Select one fence/road segment - **click a handle** to select it (green), **drag the selected handle** to bend/move; **PgUp/PgDn** move that point |
+| Bend a curve | Select one fence/road segment - **click a handle** to select it (green), **drag the selected handle** to bend/move; **PgUp/PgDn** move that point. On a road the **centre line** bends and the **sides** move the segment; on a fence the **blue circle** at the middle arms the bend point and the rest of the fence moves it |
 | Align lanes at a transition | **Click the triangle** next to the joint of the selected segment - cycles center → left → right |
 | Relocate a building | **Tab** or the **Relocate** panel button (single building selected, Buildings filter on) - building follows the mouse with road snap; click places, **Tab**/right-click cancels |
 | Type filter ("Same") | **T** - toggles a filter taken from the hovered/selected prop: while active, marquee only picks that prop type; clicking any prop switches the filter to its type; press again to clear |
-| Match height | **Home** - arms height picking: the next prop you click sets the height for the whole selection |
+| Align height | **Home** - arms height picking: the next object you click sets the height for the whole selection |
+| Align rotation | **Shift+Home** - arms angle picking: the next object you click turns every selected prop or building in place to its angle |
 | Nudge selection | **Ctrl + arrow keys** (camera-relative, hold for continuous) |
 | Snap selection to ground | **End** (in paste mode: resets the height offset) |
 | Save / load blueprints | **Panel buttons** - Save stores the selection/clipboard; clicking a name loads it and immediately starts pasting; ✎ renames, ✕ deletes |
@@ -129,6 +133,7 @@ Everything in **Options → Copaste**, on two tabs. Defaults are in bold - the m
 |---|---|
 | **Mod language** | Which language the mod itself speaks: **Auto** (follows the game), English, German, French, Serbian, Simplified Chinese, Japanese or Russian. Handy if you play the game in one language but want the mod in another |
 | **Ignore placement errors when pasting** | **On**: the paste stamp ignores placement errors (overlaps, collisions) and goes down anywhere. Off: the game's normal placement rules apply. Pasting only - it does not protect overlapping buildings from the game's override rules; the Anarchy mod does that |
+| **Paste right after Copy** | **Off**: Copy fills the clipboard and Paste shows the copy. On: Copy puts the copy on the cursor at once, a click places it. The same switch is in the panel as **Instant paste** |
 
 | General → Panel | What it does |
 |---|---|

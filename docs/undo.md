@@ -11,8 +11,15 @@ rotation, marquee) - firing mid-gesture would eat the gesture's own record.
 
 `UndoKind.Transforms` - pushed before any operation that mutates existing
 props: move drag (at the moment offsets are initialized, so an aborted drag
-leaves no empty record), rotation bursts, height changes, nudge bursts, align
-operations, and Alt+wheel spin bursts.
+leaves no empty record), rotation bursts, height changes (full and fine
+keys alike, on the first press of a burst via `HeightKeyPressedThisFrame`),
+nudge bursts, align operations including the angle match (pushed only when
+at least one object's yaw actually differs), Alt+wheel spin bursts, and
+curve handle drags. A handle drag follows the same "no empty record" rule
+as the move drag: the press only sets `m_HandleUndoPending`, and
+`UpdateHandleDrag` pushes the record on the first frame the mouse has moved
+at least 3 px from the press position (`m_HandleDragMouse`). A click that
+only arms or disarms a handle point leaves nothing on the stack.
 
 The payload is a `TransformSnapshot` per selected prop:
 
@@ -20,10 +27,11 @@ The payload is a `TransformSnapshot` per selected prop:
 |---|---|
 | `m_Entity`, `m_Prefab` | identity |
 | `m_Transform` | position **and rotation** |
-| `m_HadElevation`, `m_Elevation` | the `Game.Objects.Elevation` component (added/removed to match) |
+| `m_HadElevation`, `m_Elevation`, `m_ElevationFlags` | the `Game.Objects.Elevation` component (added/removed to match), flags written together with the value |
 | `m_HadTree`, `m_Tree` | tree growth state |
 | `m_HasSeed`, `m_Seed` | `PseudoRandomSeed` (color variation) |
 | `m_HasCustomColor`, `m_CustomColor` | Customization-tab colors |
+| `m_HasStack`, `m_Stack` | `Game.Objects.Stack` range of stretchable meshes |
 
 Undoing a Transforms record writes the snapshot back onto the still-existing
 entities; the pre-undo state is captured into a fresh inverse record for the
@@ -57,9 +65,12 @@ re-deleting it (see
 
 `RecreateProp(snapshot)` creates an entity
 directly from the prefab's `ObjectData.m_Archetype`, then set `PrefabRef`,
-transform, elevation, tree state, the snapshot's `PseudoRandomSeed` (so a
-deleted blue bench comes back blue; a random seed is used only if the snapshot
-has none), and custom colors via `ApplyInstanceColors`.
+transform, elevation (value and `ElevationFlags`, so a prop that was raised
+with flags 0 does not come back with a base stretched to the ground), tree
+state, the snapshot's `PseudoRandomSeed` (so a deleted blue bench comes back
+blue; a random seed is used only if the snapshot has none), custom colors via
+`ApplyInstanceColors`, and the `Stack` range when the archetype has the
+component.
 
 Two placement quirks:
 
@@ -121,6 +132,15 @@ lights, stop signs).
   node tables only while the clipboard **generation** still matches the
   stamp - a later copy rebuilds the tables and stale indices would
   otherwise pick up a different clipboard's markers.
+- **Attached ends.** A `PastedRecord` for a road edge carries
+  `m_StartAttached` / `m_EndAttached` when the road end snap welded that
+  end onto an existing node (see
+  [networks.md](networks.md#attached-nodes-and-junction-upgrades)). The
+  node belongs to the city, not to the stamp: the post-paste pass writes no
+  clipboard junction flags or markers onto it, and the redo snapshot of an
+  unresolved record leaves node upgrades and markers out for an attached
+  end, so a redo cannot stamp a roundabout or traffic lights onto a junction
+  that never had them.
 
 ## What is *not* undoable
 

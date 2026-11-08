@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.3.1] - 2026-11-08
+
+### Added
+- **Paste in place**: **Ctrl+Shift+V** or the **In place** button puts the copy exactly where it was copied from. It stays put while the mouse moves, **Ctrl + arrows** nudge it, a click places it
+- **Road ends snap**: a free end of a pasted road jumps onto a nearby junction or dead end and connects to it when placed, the same way the game's own road tool snaps. The **Snap road ends** switch in the Clipboard card turns it off
+- Copy feedback: the selection flashes, the game's select sound plays and the counter reads **Copied** for a moment, so a copy never goes unnoticed. The new **Instant paste** switch (also in Options as *Paste right after Copy*) puts the copy on the cursor right away
+- **Align rotation**: pick a reference object and every selected prop or building turns to its angle in place (**Shift+Home**, or the Rotation button next to Ground and Height)
+- Fine steps on **Ctrl**: Ctrl+PgUp and Ctrl+PgDn move 10 cm, Ctrl with the rotate keys turns slowly, Ctrl+click on the panel arrows takes the fine step
+- **Alt + right drag** snaps the rotation to the angle in **Rotate by**; an empty field keeps the 45 degree steps
+- Panel cards fold: click a title to collapse a card, the dot next to it shows whether it is open, and the panel remembers the choice between sessions. A fresh install starts with only Selection open. The prop name row carries the type filter toggle, and the selected props list sits right under it
+- Pasted buildings are finished at once even while the game is paused, so they can be moved and connected without pressing play
+
+### Changed
+- The rotate keys default to **;** and **'** because the game uses **.** for photo mode. Keys already rebound in Options stay as set
+- A selected road segment has two grab zones: the centre line bends the curve, the rest of the carriageway moves the whole segment with both of its nodes
+- A selected fence shows a blue circle at its middle. Click it and the green bend point appears, then a drag anywhere on the fence bends it; click it again and the fence body moves as a whole
+- The snap switches name what they snap: *Snap buildings to roads* and *Snap road ends*
+
+### Fixes
+- Props raised into the air keep their shape when copied, pasted, undone or loaded from a blueprint. The copy used to grow a base down to the ground
+- The ghost preview shows the source colours and shape in the same frame it appears, also while the mouse moves
+- A click on a curve handle without dragging no longer leaves an empty undo step
+- Redo of a pasted road that was attached to an existing junction leaves that junction's traffic lights and roundabout as they were
+- The panel says so when the mod's code did not load, instead of staying silent
+
 ## [1.3.0] - 2026-10-27
 
 ### Added

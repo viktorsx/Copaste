@@ -1,7 +1,37 @@
 # Align Tools
 
-Three panel buttons rearrange the current selection. All of them push a single
-undo record (positions *and* rotations) and start a **live align session**.
+The panel's **Align to object** card starts with three reference tools
+(Ground, Height, Rotation) and continues with the Rotate by field and the
+**Align props** row (Line, To prop, Circle). The three align-props buttons
+rearrange the current selection: all of them push a single undo record
+(positions *and* rotations) and start a **live align session**.
+
+## Align to object: Ground, Height, Rotation
+
+- **Ground (End)** drops the selection onto the terrain; in paste mode it
+  resets the height offset.
+- **Align height (Home)** arms a height pick: the next object clicked sets
+  the height for the whole selection (props, finished buildings, fences,
+  road nodes and segments). Arming it disarms To prop and Align rotation.
+- **Align rotation (Shift+Home)** arms an angle pick (`anglePickArmed`
+  binding, `actionMatchAngle` trigger, `TriggerMatchAngle` /
+  `ArmAnglePick` in `CopasteToolSystem.MatchAngle.cs`). The next object
+  clicked is the reference: every selected prop and every movable building
+  turns **in place** to the reference's yaw; positions do not change, and
+  objects that cannot rotate (buildings that are not movable), the
+  reference itself when it is part of the selection, and objects already at
+  that angle are skipped. The whole turn is one `PushTransformUndo` record,
+  so one Ctrl+Z reverts it; when nothing needs to turn, no record is
+  pushed. Arming requires at least one rotatable object in the selection
+  (`SelectionHasRotatableObjects`: anything with a `Transform` that is not a
+  building, or a movable building); arming it disarms the height pick and
+  To prop, right-click cancels, and the armed state clears when the
+  selection empties. The panel button is active while something is
+  selected and the tool is not in paste mode.
+
+The pick targets accept props, buildings, fences, road nodes and segments
+for height; for rotation the reference's `Transform` rotation is read, so
+any object with a transform qualifies as the reference.
 
 ## Line
 
@@ -28,8 +58,9 @@ prop - which may or may not be part of the selection:
 
 Right-click cancels the pick. With a single selected prop there is no row to
 space out, so the prop is simply rotated like the reference and snapped onto
-its line (no session starts). Arming To prop disarms Match H and vice versa;
-the armed state auto-clears if the selection empties.
+its line (no session starts). Arming To prop disarms Align height and Align
+rotation and vice versa; the armed state auto-clears if the selection
+empties.
 
 ## Circle
 
@@ -46,7 +77,8 @@ touched (click, marquee, move, rotate, nudge, delete, filter, undo, paste mode,
 tool off - all end it via `EndAlignSession()`):
 
 - the originating button glows (`alignSessionSource`: 1 = Line, 2 = To prop,
-  3 = Circle) and the section header shows the current gap ("Align · 4.5 m"),
+  3 = Circle) and the Align props row title shows the current gap
+  ("Align props · 4.5 m"),
 - **`[` and `]`** (rebindable: *Align gap −/+*) shrink/grow the gap in 0.5 m
   steps,
 - the panel **stepper** does the same (`adjustAlignGap` trigger routes to the

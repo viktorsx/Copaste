@@ -14,14 +14,14 @@ modding surface that shaped the design.
 | [commands.md](commands.md) | **Every command and control in tables** - mouse, keyboard defaults, panel controls, with explanations |
 | [architecture.md](architecture.md) | Big picture: systems, lifecycle, data flow, safety principles |
 | [tool-system.md](tool-system.md) | `CopasteToolSystem` select mode: raycast, selection, marquee, move drag, rotation, height, nudge, Ctrl+click cycle picking |
-| [clipboard-and-paste.md](clipboard-and-paste.md) | Clipboard model, the definition pipeline, paste preview, post-paste fix-up, color/variation preservation |
-| [align.md](align.md) | Align tools (Line, To prop, Circle), the live align session, gap controls |
-| [buildings-and-surfaces.md](buildings-and-surfaces.md) | The Buildings toggle: copying buildings (construction trick) and painted surfaces (polygon pipeline) |
-| [networks.md](networks.md) | Fences, roads and curve editing: selection and transforms, the road copy/paste welding pipeline, junction state, curve handles, lane alignment, underground mode |
+| [clipboard-and-paste.md](clipboard-and-paste.md) | Clipboard model, the definition pipeline, paste preview (its look fixed before rendering by `CopastePreviewFixSystem`), post-paste fix-up, color/variation and elevation preservation, instant paste, paste in place |
+| [align.md](align.md) | Align to object (Ground, Align height, Align rotation), align tools (Line, To prop, Circle), the live align session, gap controls |
+| [buildings-and-surfaces.md](buildings-and-surfaces.md) | The Buildings toggle: copying buildings (construction trick, finished while paused by `CopasteConstructionSystem`) and painted surfaces (polygon pipeline) |
+| [networks.md](networks.md) | Fences, roads and curve editing: selection and transforms, the road copy/paste welding pipeline, road end snap, junction state, curve handles and grab zones, lane alignment, underground mode |
 | [undo.md](undo.md) | Undo stack, snapshots, recreating deleted props |
-| [blueprints.md](blueprints.md) | Blueprint file format (all versions), save/load, name sanitization |
-| [ui.md](ui.md) | The cohtml (Gameface) panel: bindings, triggers, component structure, CSS constraints and gotchas |
-| [settings-and-input.md](settings-and-input.md) | Mod settings, key bindings, localization |
+| [blueprints.md](blueprints.md) | Blueprint file format (all versions, including the optional `EFLAGS` and `STACK` lines), save/load, name sanitization |
+| [ui.md](ui.md) | The cohtml (Gameface) panel: bindings, triggers, component structure, foldable cards, the load self check, CSS constraints and gotchas |
+| [settings-and-input.md](settings-and-input.md) | Mod settings, key bindings (Ctrl as the fine modifier), localization |
 | [build-and-deploy.md](build-and-deploy.md) | Building, local deploy, project layout |
 | [performance.md](performance.md) | What the mod costs per frame, measured: where the time goes, what was optimized, and the limits you control |
 
@@ -38,8 +38,20 @@ src/
                          chain-preserving moves)
   CopasteToolSystem.Networks.cs - roads partial (selection, transforms,
                          copy/paste welding, junction state, undo/redo)
-  CopasteToolSystem.Bending.cs - curve handles for fences and road segments
+  CopasteToolSystem.Bending.cs - curve handles for fences and road segments, grab zones
   CopasteToolSystem.LaneAlign.cs - lane-alignment triangles at road joints
+  CopasteToolSystem.NetSnap.cs - road end snap: a free end of a pasted road joins a
+                         nearby existing node
+  CopasteToolSystem.MatchAngle.cs - Align rotation (reference angle pick) and the
+                         fine height steps
+  CopasteToolSystem.Mirror.cs - copy feedback (flash, sound, counter), the locked paste
+                         anchor and paste in place
+  CopasteToolSystem.DevLog.cs - gesture log for development (hidden VerboseLog setting)
+  CopasteConstructionSystem.cs - finishes pasted buildings' construction while the game
+                         is paused (PostSimulation phase)
+  CopastePreviewFixSystem.cs - applies the source look to the ghost preview after the
+                         game creates the preview entities and before rendering
+                         (Modification5 phase)
   CopasteUISystem.cs  - UI bridge: value bindings and triggers between C# and the panel
   Localization.cs     - English, German, French, Serbian, Chinese, Japanese and Russian dictionaries
 ui/

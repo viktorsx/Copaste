@@ -43,6 +43,20 @@ any future prop field must come after it. Hashed `BSURF` lines are written
 at the end of their lot block so the 1.1.0 loader skips only them, not the
 rest of the block.
 
+**Elevation flags and stack (v1.3.1):** two optional lines may follow a prop
+line and apply to the most recently parsed item, the same mechanism as
+`BLOT`/`BSURF`. `EFLAGS|n` is the source's `Game.Objects.ElevationFlags` as
+an integer (0 to 255; written whenever the source had an `Elevation`
+component, so a prop raised by the mod stores its 0 and comes back without
+a base stretched to the ground). `STACK|min|max` is the
+`Game.Objects.Stack` range of a stretchable mesh (`R` round-trip floats,
+finite values only), written when the source had the component. Both are
+skipped when the preceding prop line was itself skipped (missing prefab),
+so they can never land on the previous item. Older loaders skip the lines
+because the field counts match no object format. See
+[clipboard-and-paste.md](clipboard-and-paste.md#the-kept-look-of-raised-props)
+for why the two values matter.
+
 **Painted surfaces (v1.1.0):** serialized as their own line type,
 `AREA|prefabType|prefabName|x,z;x,z;...` - the polygon as centroid-relative
 XZ pairs (`;`-separated, invariant culture). Loaders older than 1.1.0 skip

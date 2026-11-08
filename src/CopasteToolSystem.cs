@@ -33,6 +33,7 @@ namespace Copaste
         private static readonly UnityEngine.Color kSelectedColor = new UnityEngine.Color(0.2f, 0.85f, 1f, 1f);
         private static readonly UnityEngine.Color kListFocusColor = new UnityEngine.Color(0.44f, 0.93f, 0.63f, 1f);
         private static readonly UnityEngine.Color kPasteColor = new UnityEngine.Color(0.3f, 1f, 0.45f, 0.9f);
+        private static readonly UnityEngine.Color kCopyFlashColor = new UnityEngine.Color(1f, 0.85f, 0.2f, 1f);
 
         private enum Mode
         {
@@ -68,6 +69,19 @@ namespace Copaste
 
             // Fiksan seed za CreationDefinition — da preview ne menja boje iz frejma u frejm.
             public int m_PreviewSeed;
+
+            // Stack (rastegljiv mesh: prvi, srednji, poslednji deo): opseg
+            // rastezanja izvora. Igra za NOV objekat računa opseg od visine
+            // nad terenom, pa bi kopija propa u vazduhu dobila stub do zemlje.
+            public bool m_HasStack;
+            public Game.Objects.Stack m_Stack;
+
+            // Zastavice Elevation izvora. Renderer po njima bira "BaseState":
+            // prop sa OnGround u vazduhu dobije podnožje rastegnuto do
+            // terena, prop bez te zastavice ne. Kopija mora da izgleda kao
+            // izvor, pa nosi iste zastavice.
+            public bool m_HasElevation;
+            public Game.Objects.ElevationFlags m_ElevationFlags;
         }
 
         // Ručno farbana površina (Surface area) u clipboardu: prefab + poligon
@@ -203,6 +217,8 @@ namespace Copaste
         private ProxyAction m_RaiseAction;
         private ProxyAction m_LowerAction;
         private ProxyAction m_RotateLeftAction;
+        private ProxyAction m_MirrorAction;
+        private ProxyAction m_PasteInPlaceAction;
         private ProxyAction m_RotateRightAction;
         private ProxyAction m_RotateLeftFineAction;
         private ProxyAction m_RotateRightFineAction;
@@ -281,12 +297,15 @@ namespace Copaste
             public Game.Objects.Transform m_Transform;
             public float m_Elevation;
             public bool m_HadElevation;
+            public Game.Objects.ElevationFlags m_ElevationFlags;
             public bool m_HadTree;
             public Game.Objects.Tree m_Tree;
             public bool m_HasSeed;
             public ushort m_Seed;
             public bool m_HasCustomColor;
             public Game.Rendering.ColorSet m_CustomColor;
+            public bool m_HasStack;
+            public Game.Objects.Stack m_Stack;
 
             // Zgrade: potpisi površina u trenutku snimanja — rekreacija posle
             // construction-a briše višak, pa vraćena/redo zgrada nasleđuje
@@ -339,8 +358,18 @@ namespace Copaste
         private float m_RightDragAccumulator;
         private float3 m_RotationCenter;
 
-        // ALT snap rotacije: 45° koraci (PI/4).
+        // ALT snap rotacije: 45° koraci (PI/4), ili ugao iz polja "Rotate by"
+        // u panelu kad je upisan (panel ga javlja pri svakoj promeni; 0 =
+        // prazno polje = podrazumevanih 45°).
         private const float kRotateSnap = 0.785398163f;
+        private float m_RotateStepDegrees;
+
+        public void SetRotateStep(float degrees)
+        {
+            m_RotateStepDegrees = degrees > 0.01f && degrees <= 360f ? degrees : 0f;
+        }
+
+        private float RotateSnapRadians => m_RotateStepDegrees > 0f ? math.radians(m_RotateStepDegrees) : kRotateSnap;
         private float m_RotateAccum;
         private float m_RotateApplied;
 
@@ -461,6 +490,10 @@ namespace Copaste
             public ushort m_Seed;
             public bool m_HasCustomColor;
             public Game.Rendering.ColorSet m_CustomColor;
+            public bool m_HasStack;
+            public Game.Objects.Stack m_Stack;
+            public bool m_HasElevation;
+            public Game.Objects.ElevationFlags m_ElevationFlags;
 
             // Ovaj zapis je farbana površina (poligon), ne objekat.
             public bool m_IsArea;
@@ -493,6 +526,11 @@ namespace Copaste
             public Bezier4x3 m_NetCurve;
             public float3 m_StartNodeWorld;
             public float3 m_EndNodeWorld;
+
+            // Kraj zakačen za ZATEČEN čvor: on zadržava svoje nadogradnje i
+            // markere, i pri lepljenju i pri redo-u.
+            public bool m_StartAttached;
+            public bool m_EndAttached;
 
             // Zgrade: potpisi površina izvora (vidi ClipboardItem.m_SurfaceSigs).
             public List<SurfaceSig> m_SurfaceSigs;
@@ -770,6 +808,8 @@ namespace Copaste
             m_RaiseAction = Mod.Settings.GetAction(CopasteSettings.kRaiseAction);
             m_LowerAction = Mod.Settings.GetAction(CopasteSettings.kLowerAction);
             m_RotateLeftAction = Mod.Settings.GetAction(CopasteSettings.kRotateLeftAction);
+            m_MirrorAction = Mod.Settings.GetAction(CopasteSettings.kMirrorAction);
+            m_PasteInPlaceAction = Mod.Settings.GetAction(CopasteSettings.kPasteInPlaceAction);
             m_RotateRightAction = Mod.Settings.GetAction(CopasteSettings.kRotateRightAction);
             m_RotateLeftFineAction = Mod.Settings.GetAction(CopasteSettings.kRotateLeftFineAction);
             m_RotateRightFineAction = Mod.Settings.GetAction(CopasteSettings.kRotateRightFineAction);
@@ -779,6 +819,9 @@ namespace Copaste
             m_SelectSameAction = Mod.Settings.GetAction(CopasteSettings.kSelectSameAction);
             m_SnapGroundAction = Mod.Settings.GetAction(CopasteSettings.kSnapGroundAction);
             m_MatchHeightAction = Mod.Settings.GetAction(CopasteSettings.kMatchHeightAction);
+            m_MatchAngleAction = Mod.Settings.GetAction(CopasteSettings.kMatchAngleAction);
+            m_RaiseFineAction = Mod.Settings.GetAction(CopasteSettings.kRaiseFineAction);
+            m_LowerFineAction = Mod.Settings.GetAction(CopasteSettings.kLowerFineAction);
             m_NudgeUpAction = Mod.Settings.GetAction(CopasteSettings.kNudgeUpAction);
             m_NudgeDownAction = Mod.Settings.GetAction(CopasteSettings.kNudgeDownAction);
             m_NudgeLeftAction = Mod.Settings.GetAction(CopasteSettings.kNudgeLeftAction);
@@ -824,6 +867,13 @@ namespace Copaste
         {
             m_UndoStack.Clear();
             m_RedoStack.Clear();
+            if (m_PostPasteFix != null)
+            {
+                // Zgrade koje su već razrešene dobijaju svoj kick i kad alat
+                // prestaje pre kraja prozora, inače na pauzi ostaju u izgradnji.
+                RequestPastedConstruction(m_PostPasteFix);
+            }
+
             m_PostPasteFix = null;
             m_PostPasteExclude = null;
             m_PostPasteNetPreCurves = null;
@@ -877,6 +927,8 @@ namespace Copaste
             m_RaiseAction.shouldBeEnabled = true;
             m_LowerAction.shouldBeEnabled = true;
             m_RotateLeftAction.shouldBeEnabled = true;
+            m_MirrorAction.shouldBeEnabled = true;
+            m_PasteInPlaceAction.shouldBeEnabled = true;
             m_RotateRightAction.shouldBeEnabled = true;
             m_RotateLeftFineAction.shouldBeEnabled = true;
             m_RotateRightFineAction.shouldBeEnabled = true;
@@ -887,7 +939,12 @@ namespace Copaste
             m_SelectSameAction.shouldBeEnabled = true;
             m_SnapGroundAction.shouldBeEnabled = true;
             m_MatchHeightAction.shouldBeEnabled = true;
+            m_MatchAngleAction.shouldBeEnabled = true;
+            m_RaiseFineAction.shouldBeEnabled = true;
+            m_LowerFineAction.shouldBeEnabled = true;
             m_HeightPickArmed = false;
+            m_AnglePickArmed = false;
+            ResetMirrorPick();
             m_AlignPickArmed = false;
             m_NudgeUpAction.shouldBeEnabled = true;
             m_NudgeDownAction.shouldBeEnabled = true;
@@ -913,6 +970,8 @@ namespace Copaste
             m_RaiseAction.shouldBeEnabled = false;
             m_LowerAction.shouldBeEnabled = false;
             m_RotateLeftAction.shouldBeEnabled = false;
+            m_MirrorAction.shouldBeEnabled = false;
+            m_PasteInPlaceAction.shouldBeEnabled = false;
             m_RotateRightAction.shouldBeEnabled = false;
             m_RotateLeftFineAction.shouldBeEnabled = false;
             m_RotateRightFineAction.shouldBeEnabled = false;
@@ -923,6 +982,9 @@ namespace Copaste
             m_SelectSameAction.shouldBeEnabled = false;
             m_SnapGroundAction.shouldBeEnabled = false;
             m_MatchHeightAction.shouldBeEnabled = false;
+            m_MatchAngleAction.shouldBeEnabled = false;
+            m_RaiseFineAction.shouldBeEnabled = false;
+            m_LowerFineAction.shouldBeEnabled = false;
             m_NudgeUpAction.shouldBeEnabled = false;
             m_NudgeDownAction.shouldBeEnabled = false;
             m_NudgeLeftAction.shouldBeEnabled = false;
@@ -991,6 +1053,8 @@ namespace Copaste
             m_SameFilterPrefab = Entity.Null;
             SetSameFilterName();
             m_HeightPickArmed = false;
+            m_AnglePickArmed = false;
+            ResetMirrorPick();
             m_AlignPickArmed = false;
             m_UiTyping = false;
             base.OnStopRunning();
@@ -1141,6 +1205,13 @@ namespace Copaste
             // odgovara po prefabu i mestu, i rezolucija bi usvojila tuđe delo
             // (undo bi ga posle obrisao). Sama lista NE nestaje: nju drži undo
             // zapis, pa se paste i dalje uredno poništava pozicionim matchom.
+            if (m_PostPasteFix != null)
+            {
+                // Zgrade koje su već razrešene dobijaju svoj kick i kad alat
+                // prestaje pre kraja prozora, inače na pauzi ostaju u izgradnji.
+                RequestPastedConstruction(m_PostPasteFix);
+            }
+
             m_PostPasteFix = null;
             m_PostPasteExclude = null;
             m_PostPasteNetPreCurves = null;
@@ -1188,6 +1259,8 @@ namespace Copaste
             m_SameFilterPrefab = Entity.Null;
             SetSameFilterName();
             m_HeightPickArmed = false;
+            m_AnglePickArmed = false;
+            ResetMirrorPick();
             m_AlignPickArmed = false;
 
             // Alt-tap se mora razoružati: ovo je putanja POSLE izuzetka u
@@ -1253,10 +1326,11 @@ namespace Copaste
 
                 if (m_RightDragging)
                 {
-                    // ALT: rotacija se lepi na korake od 45°.
+                    // ALT: rotacija se lepi na korake od 45°, ili na ugao iz "Rotate by".
                     m_RotateAccum += deltaX * 0.005f;
                     bool altHeld = Keyboard.current != null && Keyboard.current.altKey.isPressed;
-                    float target = altHeld ? math.round(m_RotateAccum / kRotateSnap) * kRotateSnap : m_RotateAccum;
+                    float snap = RotateSnapRadians;
+                    float target = altHeld ? math.round(m_RotateAccum / snap) * snap : m_RotateAccum;
                     rotationDelta = target - m_RotateApplied;
                     m_RotateApplied = target;
                 }
@@ -1662,7 +1736,7 @@ namespace Copaste
                 delta -= speed;
             }
 
-            return delta;
+            return delta + GetFineHeightDelta();
         }
 
         // Jedinstveno održavanje Elevation komponente: postavlja/dodaje pri visini iznad
@@ -1719,7 +1793,7 @@ namespace Copaste
                 }
 
                 transform.m_Position.y += delta;
-                EntityManager.SetComponentData(entity, transform);
+                WriteTransform(entity, transform);
                 WriteElevation(entity, transform.m_Position.y - TerrainUtils.SampleHeight(ref heightData, transform.m_Position));
                 EntityManager.AddComponent<Updated>(entity);
                 EntityManager.AddComponent<BatchesUpdated>(entity);
@@ -1770,6 +1844,8 @@ namespace Copaste
                 m_Selected.Add(entity);
                 Highlight(entity);
             }
+
+            Dev($"click select {E(entity)}{(shiftHeld ? " (shift)" : "")} -> {SelectionSummary()}");
         }
 
         // Da li pritisak "hvata" selekciju bez propa: u radijusu selektovanog
@@ -1784,17 +1860,20 @@ namespace Copaste
             {
                 if (pickNode != Entity.Null && !m_SelectedNodes.Contains(pickNode))
                 {
+                    Dev($"grab refused at {P(position)}: node {E(pickNode)} under cursor is not selected ({SelectionSummary()})");
                     return false;
                 }
 
                 if (pickNode == Entity.Null && pickEdge != Entity.Null && !m_SelectedNetEdges.Contains(pickEdge))
                 {
+                    Dev($"grab refused at {P(position)}: edge {E(pickEdge)} under cursor is not selected ({SelectionSummary()})");
                     return false;
                 }
             }
 
             if (SelectFences && TryPickLaneAt(position, out Entity pickLane) && !m_SelectedLanes.Contains(pickLane))
             {
+                Dev($"grab refused at {P(position)}: lane {E(pickLane)} under cursor is not selected");
                 return false;
             }
 
@@ -1811,8 +1890,17 @@ namespace Copaste
             {
                 if (EntityManager.TryGetComponent(edge, out Game.Net.Curve curve))
                 {
+                    // Cela širina kolovoza hvata: sredina obeležene deonice
+                    // pripada savijanju (TryBeginHandleDrag ide pre ovoga),
+                    // strane pomeraju ceo segment sa oba čvora.
+                    float grabWidth = kNetEdgePickThreshold;
+                    if (EntityManager.TryGetComponent(edge, out PrefabRef edgePrefab))
+                    {
+                        grabWidth = math.max(grabWidth, GetNetHalfWidth(edgePrefab.m_Prefab) + 1f);
+                    }
+
                     MathUtils.Distance(curve.m_Bezier, position, out float t);
-                    if (math.distance(MathUtils.Position(curve.m_Bezier, t).xz, position.xz) <= kNetEdgePickThreshold)
+                    if (math.distance(MathUtils.Position(curve.m_Bezier, t).xz, position.xz) <= grabWidth)
                     {
                         return true;
                     }
@@ -1841,6 +1929,11 @@ namespace Copaste
                 {
                     return true;
                 }
+            }
+
+            if (SelectedCount > 0)
+            {
+                Dev($"grab missed at {P(position)}: nothing selected is under the cursor ({SelectionSummary()})");
             }
 
             return false;
@@ -1954,6 +2047,7 @@ namespace Copaste
             }
 
             m_MoveOffsetsPending = false;
+            DevDragBegin(anchor, singleAltDrag);
         }
 
         private void MoveSelection(float3 anchor)
@@ -1982,7 +2076,7 @@ namespace Copaste
                 }
 
                 transform.m_Position = position;
-                EntityManager.SetComponentData(item.m_Entity, transform);
+                WriteTransform(item.m_Entity, transform);
                 WriteElevation(item.m_Entity, item.m_HeightOffset);
                 EntityManager.AddComponent<Updated>(item.m_Entity);
                 EntityManager.AddComponent<BatchesUpdated>(item.m_Entity);
@@ -2194,7 +2288,7 @@ namespace Copaste
 
                 transform.m_Position = position;
                 transform.m_Rotation = math.normalize(math.mul(rotation, transform.m_Rotation));
-                EntityManager.SetComponentData(entity, transform);
+                WriteTransform(entity, transform);
                 EntityManager.AddComponent<Updated>(entity);
                 EntityManager.AddComponent<BatchesUpdated>(entity);
             }
@@ -2331,6 +2425,8 @@ namespace Copaste
         // + sve ostalo, 01.09) je tvrdo srušilo igru, bez izuzetka i bez
         // dump-a. Granica se odbija uz zvuk greške; korisnik briše u delovima.
         // Granica nestaje kad brisanje pređe na rate kroz frejmove.
+        // Najveći prihvatljiv opseg Stack linije iz blueprinta (metara).
+        private const float kMaxStackRange = 512f;
         private const int kMaxDeleteAtOnce = 500;
 
         private void DeleteSelection()
@@ -2576,7 +2672,23 @@ namespace Copaste
                 if (m_HeightPickArmed)
                 {
                     m_AlignPickArmed = false; // samo jedan pick mod istovremeno
+                    m_AnglePickArmed = false;
                 }
+            }
+
+            if (m_MatchAngleAction.WasPressedThisFrame())
+            {
+                ArmAnglePick();
+            }
+
+            if (m_MirrorPickArmed && CopyableSelectedCount == 0)
+            {
+                m_MirrorPickArmed = false;
+            }
+
+            if (m_AnglePickArmed && !SelectionHasRotatableObjects())
+            {
+                m_AnglePickArmed = false;
             }
 
             // Pick modovi ne važe bez selekcije (npr. posle Delete) — inače guta klikove.
@@ -2616,6 +2728,18 @@ namespace Copaste
                     // Klik bira uzor-prop: cela selekcija preuzima njegovu visinu iznad terena.
                     MatchSelectionHeight(hitEntity);
                     m_HeightPickArmed = false;
+                }
+                else if (m_AnglePickArmed && hitEntity != Entity.Null)
+                {
+                    // Klik bira uzor: svaki označeni objekat na njegov ugao, u mestu.
+                    MatchSelectionAngle(hitEntity);
+                    m_AnglePickArmed = false;
+                }
+                else if (m_MirrorPickArmed && raycastValid &&
+                    TryPerformMirrorPick(hitEntity, hit.m_HitPosition))
+                {
+                    // Klik bira osu ogledala: kopija selekcije sa druge strane.
+                    return;
                 }
                 else if (m_HeightPickArmed && raycastValid &&
                     TryPickHeightSource(hit.m_HitPosition, out float pickedSourceY))
@@ -2732,6 +2856,7 @@ namespace Copaste
                 else if (m_MoveDragging)
                 {
                     MoveSelection(hit.m_HitPosition);
+                    m_DevDragLast = hit.m_HitPosition;
                 }
             }
 
@@ -2743,6 +2868,7 @@ namespace Copaste
                 }
                 else
                 {
+                    DevDragEnd();
                     // Kraj prevlačenja: pomerene zgrade dobiju jedan čist
                     // završni update na konačnoj poziciji (put/pathfind veze).
                     bool anyBuilding = false;
@@ -2861,6 +2987,7 @@ namespace Copaste
                     ClearSelection();
                 }
 
+                Dev($"{(m_MarqueeActive ? "marquee" : "ground click")} released{(shiftHeld ? " (shift)" : "")} -> {SelectionSummary()}");
                 m_MarqueeHeld = false;
                 m_MarqueeActive = false;
             }
@@ -2886,12 +3013,22 @@ namespace Copaste
                 {
                     m_HeightPickArmed = false;
                 }
+                else if (m_AnglePickArmed)
+                {
+                    m_AnglePickArmed = false;
+                }
+                else if (m_MirrorPickArmed)
+                {
+                    m_MirrorPickArmed = false;
+                }
                 else if (SelectedCount > 0)
                 {
+                    Dev($"right click: selection cleared ({SelectionSummary()})");
                     ClearSelection();
                 }
                 else
                 {
+                    Dev("right click: tool off");
                     m_ToolSystem.activeTool = m_DefaultToolSystem;
                 }
 
@@ -2994,7 +3131,8 @@ namespace Copaste
 
             // Nudge (Ctrl+strelice): fino pomeranje selekcije. Gate na stvarne
             // transform mete — owned-only površine ne pomeraju ništa.
-            float3 nudgeDelta = GetNudgeDelta();
+            float3 nudgeDelta = gestureActive || m_LeftHeldOnProp ? float3.zero : GetNudgeDelta();
+            DevNudge(SelectionHasTransformTargets() ? nudgeDelta : float3.zero, "select");
             if (!nudgeDelta.Equals(float3.zero) && SelectionHasTransformTargets())
             {
                 if (AnyNudgePressedThisFrame())
@@ -3053,13 +3191,13 @@ namespace Copaste
                 m_HandleHeightOffset += heightDelta;
             }
             else if (heightDelta != 0f &&
-                TryAdjustStickyHandleHeight(heightDelta, m_RaiseAction.WasPressedThisFrame() || m_LowerAction.WasPressedThisFrame()))
+                TryAdjustStickyHandleHeight(heightDelta, HeightKeyPressedThisFrame()))
             {
                 // Klikom izabrana ručka: pomera se samo ta tačka.
             }
             else if (heightDelta != 0f && SelectionHasHeightTargets())
             {
-                if (m_RaiseAction.WasPressedThisFrame() || m_LowerAction.WasPressedThisFrame())
+                if (HeightKeyPressedThisFrame())
                 {
                     PushTransformUndo();
                 }
@@ -3067,10 +3205,13 @@ namespace Copaste
                 AdjustSelectionHeight(heightDelta);
             }
 
-            // Copy: kopiraj selekciju u clipboard.
-            if (m_CopyAction.WasPressedThisFrame() && CopyableSelectedCount > 0)
+            // Copy: kopiraj selekciju u clipboard. Ne usred poteza: Copy sa
+            // uključenim trenutnim paste-om ulazi u paste mod, a to bi
+            // prekinulo vuču bez završnog settle-a.
+            if (m_CopyAction.WasPressedThisFrame() && CopyableSelectedCount > 0 && !gestureActive && !m_LeftHeldOnProp)
             {
                 CopySelection();
+                AfterCopy();
             }
 
             // Paste: pređi u paste mod ako clipboard nije prazan.
@@ -3078,9 +3219,14 @@ namespace Copaste
             // tastera (detektuje se samo u select bloku), m_HandleDragging bi
             // ostao true zauvek, a guard lanca klikova bi posle povratka
             // blokirao SVE klikove — alat izgleda mrtav do restarta.
-            if (m_PasteAction.WasPressedThisFrame() && ClipboardCount > 0 && !m_HandleDragging)
+            if (m_PasteAction.WasPressedThisFrame() && ClipboardCount > 0 && !gestureActive && !m_LeftHeldOnProp)
             {
                 EnterPasteMode();
+            }
+
+            if (m_PasteInPlaceAction.WasPressedThisFrame() && ClipboardHasSource && !gestureActive && !m_LeftHeldOnProp)
+            {
+                TriggerPasteInPlace();
             }
 
             DrawSelectOverlays();
@@ -3108,6 +3254,11 @@ namespace Copaste
             if (keyRotate != 0f && !RoadSnapEngaged)
             {
                 RotateClipboard(keyRotate);
+            }
+
+            if (m_PasteInPlaceAction.WasPressedThisFrame() && !m_UiTyping)
+            {
+                TriggerPasteInPlace();
             }
 
             // Undo radi i u paste modu — poništava poslednji "stamp".
@@ -3147,11 +3298,19 @@ namespace Copaste
                 return;
             }
 
-            if (!GetRaycastResult(out Entity _, out RaycastHit hit))
+            bool pasteHit = GetRaycastResult(out Entity pasteHitEntity, out RaycastHit hit);
+            if (!pasteHit && !m_PasteAnchorLocked)
             {
                 // Isti razlog kao kod gard-a za kucanje: ghost je ovog frejma
                 // obrisan, pa sledeći mora ponovo da emituje definicije.
                 m_PasteDirty = true;
+                return;
+            }
+
+            // Biranje ose ogledala troši klik pre stampa.
+            if (m_MirrorPickArmed && pasteHit && ClickedThisFrame() &&
+                TryPerformMirrorPick(IsCopyable(pasteHitEntity) ? pasteHitEntity : Entity.Null, hit.m_HitPosition))
+            {
                 return;
             }
 
@@ -3160,8 +3319,25 @@ namespace Copaste
             // a globalno skidanje je diralo i entitete koji nisu naši.
             m_ToolSystem.ignoreErrors = Mod.Settings.AnarchyPaste || m_PreviousIgnoreErrors;
 
-            float3 anchor = hit.m_HitPosition;
-            anchor = ApplyRoadSnap(anchor);
+            float3 anchor = ApplyPasteAnchorLock(hit.m_HitPosition, pasteHit);
+            if (m_PasteAnchorLocked)
+            {
+                // Zakucana kopija: ni jedno hvatanje ne važi za nju.
+                m_SnapEngaged = false;
+                ClearNetEndSnapFrame();
+            }
+            else
+            {
+                if (!pasteHit)
+                {
+                    m_PasteDirty = true;
+                    return;
+                }
+
+                anchor = ApplyRoadSnap(anchor);
+                anchor = ApplyNetEndSnap(anchor);
+            }
+
             DrawPasteOverlays(anchor);
 
             // Keep-alive prozor (markeri kružnog toka posle stampa / redo
@@ -3198,6 +3374,7 @@ namespace Copaste
                 m_PostPasteFix = new List<PastedRecord>(m_LastPreview);
                 m_PostPasteFixFrames = 10;
                 m_EmittedNodeMarkers.Clear();
+                SnapshotNetEndAttachForStamp();
                 Mod.Log.Info($"Copaste: stamp {m_LastPreview.Count} records, height={(PasteKeepShape ? "keep-shape" : "follow-terrain")}, anchorTerrain={m_LastPasteAnchorTerrain:F2}, baseDelta={m_LastPasteBaseDelta:F2}, meanLift={m_LastPasteMeanLift:F2}, boost={m_PasteHeightBoost:F2}");
 
                 // U ovom frejmu upiti vide samo pre-postojeće entitete (novi
@@ -3221,6 +3398,13 @@ namespace Copaste
                     m_AudioManager.PlayUISound(m_SoundQuery.GetSingleton<ToolUXSoundSettingsData>().m_PlacePropSound);
                 }
 
+                // Kopija na mestu: jedan stamp i nazad u selekciju, inače bi
+                // ghost ostao nad upravo nalepljenim i drugi klik ga duplirao.
+                if (m_PasteAnchorPinned)
+                {
+                    ExitPasteMode();
+                }
+
                 return;
             }
 
@@ -3234,6 +3418,7 @@ namespace Copaste
                 // Temp entiteti kaskaju za definicijama — doteruj boje ghost-a
                 // još nekoliko frejmova, pa prestani (skupo je za velike grupe).
                 m_PreviewLookFrames = 10;
+                m_PreviewEmittedThisFrame = true;
             }
             else
             {
@@ -3249,6 +3434,22 @@ namespace Copaste
 
         // Ghost preview: Temp entiteti dobijaju seed/boju originala, da preview
         // prikazuje ono što će stvarno biti nalepljeno ("Original" mod).
+        // Poziv iz CopastePreviewFixSystem (Modification5): isti posao, ali u
+        // frejmu u kom su Temp entiteti nastali, pre renderovanja.
+        private bool m_PreviewEmittedThisFrame;
+
+        public void RefreshPreviewLook()
+        {
+            // Samo u frejmu sveže emisije i u kratkom repu posle nje: miran
+            // ghost nema šta da se doteruje, a prolaz košta po Temp entitetu.
+            bool due = m_PreviewEmittedThisFrame || m_PreviewLookFrames > 0;
+            m_PreviewEmittedThisFrame = false;
+            if (due && ToolIsActive && m_Mode == Mode.Paste && m_LastPreview.Count > 0)
+            {
+                UpdatePreviewLook();
+            }
+        }
+
         private void UpdatePreviewLook()
         {
             if (m_LastPreview.Count == 0)
@@ -3261,7 +3462,7 @@ namespace Copaste
             float3 boundsMax = new float3(float.MinValue);
             foreach (PastedRecord record in m_LastPreview)
             {
-                if (record.m_HasSeed || record.m_HasCustomColor)
+                if (record.m_HasSeed || record.m_HasCustomColor || record.m_HasStack || record.m_HasElevation)
                 {
                     anyLook = true;
                 }
@@ -3337,6 +3538,9 @@ namespace Copaste
                 {
                     ApplyInstanceColors(entities[i], match.m_CustomColor);
                 }
+
+                ApplyStack(entities[i], match.m_HasStack, match.m_Stack);
+                ApplyElevationFlags(entities[i], match.m_HasElevation, match.m_ElevationFlags);
             }
 
             entities.Dispose();
@@ -3446,6 +3650,7 @@ namespace Copaste
                 DrawMarquee(overlayBuffer);
             }
 
+            UnityEngine.Color selectedColor = CopyFlashActive ? kCopyFlashColor : kSelectedColor;
             int drawn = 0;
             foreach (Entity entity in m_Selected)
             {
@@ -3464,13 +3669,13 @@ namespace Copaste
 
                     // Zgrade: obris placa umesto velikog kruga.
                     if (IsBuilding(entity) &&
-                        TryDrawBuildingLotOutline(overlayBuffer, entity, transform, kSelectedColor, 0.3f))
+                        TryDrawBuildingLotOutline(overlayBuffer, entity, transform, selectedColor, 0.3f))
                     {
                         drawn++;
                         continue;
                     }
 
-                    overlayBuffer.DrawCircle(kSelectedColor, default, 0.25f, 0, new float2(0f, 1f), transform.m_Position, GetDiameter(entity));
+                    overlayBuffer.DrawCircle(selectedColor, default, 0.25f, 0, new float2(0f, 1f), transform.m_Position, GetDiameter(entity));
                     drawn++;
                 }
             }
@@ -3504,7 +3709,7 @@ namespace Copaste
 
         private void DrawPasteOverlays(float3 anchor)
         {
-            if (m_Clipboard.Count == 0)
+            if (m_Clipboard.Count == 0 && !NetEndSnapEngaged)
             {
                 return;
             }
@@ -3520,6 +3725,11 @@ namespace Copaste
                 float3 position = anchor + item.m_Offset;
                 position.y = PasteHeight(item, position, anchorTerrain, baseDelta, meanLift, ref heightData);
                 overlayBuffer.DrawCircle(kPasteColor, default, 0.25f, 0, new float2(0f, 1f), position, item.m_Diameter);
+            }
+
+            if (NetEndSnapEngaged)
+            {
+                overlayBuffer.DrawCircle(kPasteColor, default, 0.5f, 0, new float2(0f, 1f), m_NetEndSnapPoint, 6f);
             }
         }
 
@@ -3665,6 +3875,7 @@ namespace Copaste
 
             InvalidatePendingNodeFixups();
             m_Clipboard.Clear();
+            m_ClipboardHasSource = false;
             m_ClipboardAreas.Clear();
             m_ClipboardLanes.Clear();
             m_ClipboardNetEdges.Clear();
@@ -3770,6 +3981,12 @@ namespace Copaste
                 bool hadTree = EntityManager.TryGetComponent(entity, out Game.Objects.Tree tree);
                 bool hasSeed = EntityManager.TryGetComponent(entity, out PseudoRandomSeed seed);
                 bool hasCustomColor = TryGetCustomColor(entity, out Game.Rendering.ColorSet customColor);
+                bool hasStack = EntityManager.TryGetComponent(entity, out Game.Objects.Stack stack);
+                bool hasElevation = EntityManager.TryGetComponent(entity, out Game.Objects.Elevation sourceElevation);
+                if (hasElevation || hasStack)
+                {
+                    Dev($"copy {E(entity)}: Elevation={(hasElevation ? $"{sourceElevation.m_Elevation:F2} flags={sourceElevation.m_Flags}" : "none")}, Stack={(hasStack ? $"({stack.m_Range.min:F2}, {stack.m_Range.max:F2})" : "none")}, heightOffset={heightOffset:F2}");
+                }
 
                 m_Clipboard.Add(new ClipboardItem
                 {
@@ -3784,11 +4001,17 @@ namespace Copaste
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_HasStack = hasStack,
+                    m_Stack = stack,
+                    m_HasElevation = hasElevation,
+                    m_ElevationFlags = hasElevation ? sourceElevation.m_Flags : 0,
                     m_PreviewSeed = previewRandom.NextInt(),
                     m_SurfaceSigs = CaptureLotSigsForSnapshot(entity, transform),
                 });
             }
 
+            m_ClipboardCentroid = centroid;
+            m_ClipboardHasSource = true;
             CaptureSurfaces(centroid);
             CaptureLanes(centroid);
             CaptureNetworkEdges(centroid);
@@ -3827,6 +4050,10 @@ namespace Copaste
                     m_Seed = item.m_Seed,
                     m_HasCustomColor = keepLook && item.m_HasCustomColor,
                     m_CustomColor = item.m_CustomColor,
+                    m_HasStack = item.m_HasStack,
+                    m_Stack = item.m_Stack,
+                    m_HasElevation = item.m_HasElevation,
+                    m_ElevationFlags = item.m_ElevationFlags,
 
                     // Plac prati Paste look: "Original" = tačna kopija placa
                     // izvora; "Random" = construction-ov nasumični fabrički.
@@ -4296,17 +4523,23 @@ namespace Copaste
         private bool ToolIsActive => m_ToolSystem != null && m_ToolSystem.activeTool == this;
 
         // Akcije koje poziva UI panel (dugmad) — ekvivalenti prečica.
+        // Potez u toku (vuča, rotacija, okvir, ručka): dugmad panela koja
+        // menjaju mod čekaju da se završi, kao i tasteri.
+        private bool GestureInProgress =>
+            m_MoveDragging || m_LeftHeldOnProp || m_RightDragging || m_MarqueeActive || m_HandleDragging || m_KeyRotateActive;
+
         public void TriggerCopy()
         {
-            if (ToolIsActive && m_Mode == Mode.Select && CopyableSelectedCount > 0)
+            if (ToolIsActive && m_Mode == Mode.Select && CopyableSelectedCount > 0 && !GestureInProgress)
             {
                 CopySelection();
+                AfterCopy();
             }
         }
 
         public void TriggerPaste()
         {
-            if (!ToolIsActive || m_Mode == Mode.Relocate)
+            if (!ToolIsActive || m_Mode == Mode.Relocate || (m_Mode == Mode.Select && GestureInProgress))
             {
                 return;
             }
@@ -4326,12 +4559,15 @@ namespace Copaste
         // Poziva UI posle učitavanja blueprinta: preview mora iznova, sa nultim pomakom visine.
         public void RefreshPastePreview()
         {
+            // Nov klipbord nema izvor na mapi: zakucano sidro od Paste in place ne važi.
+            ResetMirrorPick();
             if (m_Mode == Mode.Paste)
             {
                 m_PasteDirty = true;
                 m_PasteHeightBoost = 0f;
                 m_LastPreview.Clear();
                 ResetRoadSnap();
+                ResetNetEndSnap();
             }
         }
 
@@ -4349,6 +4585,7 @@ namespace Copaste
 
             EndAlignSession();
             CancelMarquee();
+            FinishOpenGestures();
             if (m_HoverEntity != Entity.Null && !m_Selected.Contains(m_HoverEntity))
             {
                 Unhighlight(m_HoverEntity);
@@ -4356,6 +4593,8 @@ namespace Copaste
 
             m_HoverEntity = Entity.Null;
             m_HeightPickArmed = false;
+            m_AnglePickArmed = false;
+            ResetMirrorPick();
             m_AlignPickArmed = false;
             m_LeftHeldOnProp = false;
             m_MoveDragging = false;
@@ -4370,13 +4609,54 @@ namespace Copaste
             m_LastPreview.Clear();
             m_PreviousIgnoreErrors = m_ToolSystem.ignoreErrors;
             ResetRoadSnap();
+            ResetNetEndSnap();
+            Dev($"paste mode on: {m_Clipboard.Count} obj, {m_ClipboardNetEdges.Count} edges, {m_ClipboardLanes.Count} lanes, {m_ClipboardAreas.Count} surf");
+        }
+
+        // Potez koji je još u toku pri promeni moda se uredno završava: vuča
+        // dobija isti settle kao pri puštanju tastera, rotacija svoj, a
+        // zastavice desnog klika i tastera rotacije se spuštaju da ne prežive
+        // u drugom modu.
+        private void FinishOpenGestures()
+        {
+            if (m_MoveDragging)
+            {
+                foreach (MoveItem item in m_MoveItems)
+                {
+                    if (IsBuilding(item.m_Entity))
+                    {
+                        SettleBuilding(item.m_Entity);
+                    }
+                }
+
+                SettleSurfaces();
+                SettleLanes();
+                SettleNetworks();
+            }
+
+            if (m_RightDragging && m_Mode == Mode.Select)
+            {
+                SettleAfterRotation();
+            }
+
+            if (m_KeyRotateActive)
+            {
+                SettleAfterRotation();
+                m_KeyRotateActive = false;
+            }
+
+            m_RightHeld = false;
+            m_RightDragging = false;
         }
 
         // Jedinstven izlazak — vraća zatečeno ignoreErrors stanje (npr. Anarchy moda).
         private void ExitPasteMode()
         {
+            FinishOpenGestures();
+            Dev("paste mode off");
             m_Mode = Mode.Select;
             m_PasteDirty = false;
+            ResetMirrorPick();
             if (m_ToolSystem != null)
             {
                 m_ToolSystem.ignoreErrors = m_PreviousIgnoreErrors;
@@ -4532,17 +4812,28 @@ namespace Copaste
 
                     foreach (System.Type type in assembly.GetTypes())
                     {
-                        if (type.Name == "PreventOverride" && typeof(IComponentData).IsAssignableFrom(type))
+                        if (!typeof(IComponentData).IsAssignableFrom(type))
+                        {
+                            continue;
+                        }
+
+                        if (type.Name == "PreventOverride" && !m_HasPreventOverride)
                         {
                             m_PreventOverrideType = new ComponentType(type);
                             m_HasPreventOverride = true;
                             Mod.Log.Info($"Anarchy PreventOverride found: {type.FullName}");
-                            return;
+                        }
+                        else if (type.Name == "TransformRecord" && !m_HasTransformRecord)
+                        {
+                            BindAnarchyTransformRecord(type);
                         }
                     }
                 }
 
-                Mod.Log.Info("Anarchy mod not detected; pasted props will not be protected from override");
+                if (!m_HasPreventOverride)
+                {
+                    Mod.Log.Info("Anarchy mod not detected; pasted props will not be protected from override");
+                }
             }
             catch (System.Exception e)
             {
@@ -4618,6 +4909,61 @@ namespace Copaste
             {
                 ApplyInstanceColors(entity, record.m_CustomColor);
             }
+
+            ApplyStack(entity, record.m_HasStack, record.m_Stack);
+            ApplyElevationFlags(entity, record.m_HasElevation, record.m_ElevationFlags);
+        }
+
+        // Zastavice Elevation kao kod izvora. Igra nalepljenom propu da
+        // OnGround, a renderer po toj zastavici propu u vazduhu rasteže
+        // podnožje do terena ("BaseState"); izvor koji je Copaste podigao
+        // tu zastavicu nema, pa kopija bez ovoga ne liči na njega.
+        private void ApplyElevationFlags(Entity entity, bool hasElevation, Game.Objects.ElevationFlags flags)
+        {
+            if (!hasElevation ||
+                !EntityManager.TryGetComponent(entity, out Game.Objects.Elevation current) ||
+                current.m_Flags == flags)
+            {
+                return;
+            }
+
+            if (!EntityManager.HasComponent<Temp>(entity))
+            {
+                Dev($"elevation flags: {E(entity)} {current.m_Flags} -> {flags} at {current.m_Elevation:F2}");
+            }
+
+            current.m_Flags = flags;
+            EntityManager.SetComponentData(entity, current);
+            EntityManager.AddComponent<BatchesUpdated>(entity);
+        }
+
+        // Rastegljiv mesh zadržava opseg izvora. Bez ovoga igra kopiji propa
+        // u vazduhu spusti srednji deo do terena (opseg = dno minus visina).
+        private void ApplyStack(Entity entity, bool hasStack, Game.Objects.Stack stack)
+        {
+            if (!hasStack)
+            {
+                return;
+            }
+
+            if (!EntityManager.TryGetComponent(entity, out Game.Objects.Stack current))
+            {
+                Dev($"stack: {E(entity)} has no Stack component, source range ({stack.m_Range.min:F2}, {stack.m_Range.max:F2})");
+                return;
+            }
+
+            if (current.m_Range.min == stack.m_Range.min && current.m_Range.max == stack.m_Range.max)
+            {
+                return;
+            }
+
+            if (!EntityManager.HasComponent<Temp>(entity))
+            {
+                Dev($"stack: {E(entity)} range ({current.m_Range.min:F2}, {current.m_Range.max:F2}) -> ({stack.m_Range.min:F2}, {stack.m_Range.max:F2})");
+            }
+
+            EntityManager.SetComponentData(entity, stack);
+            EntityManager.AddComponent<BatchesUpdated>(entity);
         }
 
         // Custom boja postoji ako prop ima UKLJUČEN CustomMeshColor bafer
@@ -4772,6 +5118,13 @@ namespace Copaste
                         break;
                     }
                 }
+            }
+
+            // Zgrade su razrešene u prvim frejmovima prozora; na pauzi se
+            // izgradnja dovršava na zahtev, u fazi gde je to dozvoljeno.
+            if (m_PostPasteFixFrames == 3)
+            {
+                RequestPastedConstruction(m_PostPasteFix);
             }
 
             if (m_PostPasteFixFrames == 0)
@@ -5073,6 +5426,7 @@ namespace Copaste
                 bool hadTree = EntityManager.TryGetComponent(entity, out Game.Objects.Tree tree);
                 bool hasSeed = EntityManager.TryGetComponent(entity, out PseudoRandomSeed seed);
                 bool hasCustomColor = TryGetCustomColor(entity, out Game.Rendering.ColorSet customColor);
+                bool hasStack = EntityManager.TryGetComponent(entity, out Game.Objects.Stack stack);
                 snapshots.Add(new TransformSnapshot
                 {
                     m_Entity = entity,
@@ -5081,12 +5435,15 @@ namespace Copaste
                     m_Transform = transform,
                     m_HadElevation = hadElevation,
                     m_Elevation = hadElevation ? elevation.m_Elevation : 0f,
+                    m_ElevationFlags = hadElevation ? elevation.m_Flags : 0,
                     m_HadTree = hadTree,
                     m_Tree = tree,
                     m_HasSeed = hasSeed,
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_HasStack = hasStack,
+                    m_Stack = stack,
                     m_SurfaceSigs = CaptureLotSigsForSnapshot(entity, transform),
                 });
             }
@@ -5129,6 +5486,7 @@ namespace Copaste
                 bool hadTree = EntityManager.TryGetComponent(entity, out Game.Objects.Tree tree);
                 bool hasSeed = EntityManager.TryGetComponent(entity, out PseudoRandomSeed seed);
                 bool hasCustomColor = TryGetCustomColor(entity, out Game.Rendering.ColorSet customColor);
+                bool hasStack = EntityManager.TryGetComponent(entity, out Game.Objects.Stack stack);
                 snapshots.Add(new TransformSnapshot
                 {
                     m_Entity = entity,
@@ -5137,12 +5495,15 @@ namespace Copaste
                     m_Transform = transform,
                     m_HadElevation = hadElevation,
                     m_Elevation = hadElevation ? elevation.m_Elevation : 0f,
+                    m_ElevationFlags = hadElevation ? elevation.m_Flags : 0,
                     m_HadTree = hadTree,
                     m_Tree = tree,
                     m_HasSeed = hasSeed,
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_HasStack = hasStack,
+                    m_Stack = stack,
                     m_SurfaceSigs = CaptureLotSigsForSnapshot(entity, transform),
                 });
             }
@@ -5183,6 +5544,7 @@ namespace Copaste
                 bool hadTree = EntityManager.TryGetComponent(entity, out Game.Objects.Tree tree);
                 bool hasSeed = EntityManager.TryGetComponent(entity, out PseudoRandomSeed seed);
                 bool hasCustomColor = TryGetCustomColor(entity, out Game.Rendering.ColorSet customColor);
+                bool hasStack = EntityManager.TryGetComponent(entity, out Game.Objects.Stack stack);
                 snapshots.Add(new TransformSnapshot
                 {
                     m_Entity = entity,
@@ -5191,12 +5553,15 @@ namespace Copaste
                     m_Transform = transform,
                     m_HadElevation = hadElevation,
                     m_Elevation = hadElevation ? elevation.m_Elevation : 0f,
+                    m_ElevationFlags = hadElevation ? elevation.m_Flags : 0,
                     m_HadTree = hadTree,
                     m_Tree = tree,
                     m_HasSeed = hasSeed,
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_HasStack = hasStack,
+                    m_Stack = stack,
                     m_SurfaceSigs = CaptureLotSigsForSnapshot(entity, transform),
                 });
             }
@@ -5366,6 +5731,12 @@ namespace Copaste
                 PushUndo(new UndoRecord { m_Kind = UndoKind.Transforms, m_Snapshots = snapshots, m_Surfaces = surfaces, m_Lanes = lanes, m_NetNodes = netNodes, m_NetEdges = netEdges });
             }
 
+            if (DevLogOn)
+            {
+                string caller = new System.Diagnostics.StackFrame(1, false).GetMethod()?.Name ?? "?";
+                Dev($"transform undo from {caller}: {snapshots.Count} obj, {netNodes.Count} nodes, {netEdges.Count} edges, {lanes.Count} lanes, {surfaces.Count} surf");
+            }
+
             // Početak transformacije = tačka u kojoj se pamti custom raspored
             // pod-propova zgrada (igra ih posle Updated vraća na prefab šablon).
             ResetSubPropTracking();
@@ -5388,6 +5759,7 @@ namespace Copaste
 
             UndoRecord record = m_UndoStack[m_UndoStack.Count - 1];
             m_UndoStack.RemoveAt(m_UndoStack.Count - 1);
+            Dev($"undo ({record.m_Kind}): {record.m_Snapshots?.Count ?? 0} obj, {record.m_NetEdges?.Count ?? 0} edges, {record.m_Pasted?.Count ?? 0} pasted, {m_UndoStack.Count} left");
 
             switch (record.m_Kind)
             {
@@ -5577,11 +5949,11 @@ namespace Copaste
                 {
                     if (EntityManager.HasComponent<Game.Objects.Elevation>(snapshot.m_Entity))
                     {
-                        EntityManager.SetComponentData(snapshot.m_Entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation });
+                        EntityManager.SetComponentData(snapshot.m_Entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation, m_Flags = snapshot.m_ElevationFlags });
                     }
                     else
                     {
-                        EntityManager.AddComponentData(snapshot.m_Entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation });
+                        EntityManager.AddComponentData(snapshot.m_Entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation, m_Flags = snapshot.m_ElevationFlags });
                     }
                 }
                 else if (EntityManager.HasComponent<Game.Objects.Elevation>(snapshot.m_Entity))
@@ -5780,6 +6152,7 @@ namespace Copaste
 
             InvalidatePendingNodeFixups();
             m_Clipboard.Clear();
+            m_ClipboardHasSource = false;
             m_ClipboardAreas.Clear();
             m_ClipboardLanes.Clear();
             m_ClipboardNetEdges.Clear();
@@ -5955,11 +6328,11 @@ namespace Copaste
             {
                 if (EntityManager.HasComponent<Game.Objects.Elevation>(entity))
                 {
-                    EntityManager.SetComponentData(entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation });
+                    EntityManager.SetComponentData(entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation, m_Flags = snapshot.m_ElevationFlags });
                 }
                 else
                 {
-                    EntityManager.AddComponentData(entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation });
+                    EntityManager.AddComponentData(entity, new Game.Objects.Elevation { m_Elevation = snapshot.m_Elevation, m_Flags = snapshot.m_ElevationFlags });
                 }
             }
 
@@ -5982,6 +6355,11 @@ namespace Copaste
             if (snapshot.m_HasCustomColor)
             {
                 ApplyInstanceColors(entity, snapshot.m_CustomColor);
+            }
+
+            if (snapshot.m_HasStack && EntityManager.HasComponent<Game.Objects.Stack>(entity))
+            {
+                EntityManager.SetComponentData(entity, snapshot.m_Stack);
             }
 
             // Zgrada: kao kod paste-a — pločnike i prilaze gradi SAMO
@@ -6011,7 +6389,7 @@ namespace Copaste
             // Bez ovoga vraćeni prop ume da ostane nevidljiv (batches) ili da ga igra
             // odmah sakrije kao Overridden ako se preklapa (zato PreventOverride).
             // Zgradama Anarchy tag ne treba — one ne bivaju Overridden.
-            if (!isBuildingPrefab && m_HasPreventOverride && !EntityManager.HasComponent(entity, m_PreventOverrideType))
+            if (!isBuildingPrefab && Mod.Settings.AnarchyPaste && m_HasPreventOverride && !EntityManager.HasComponent(entity, m_PreventOverrideType))
             {
                 EntityManager.AddComponent(entity, m_PreventOverrideType);
             }
@@ -6486,7 +6864,7 @@ namespace Copaste
                 }
 
                 transform.m_Position = position;
-                EntityManager.SetComponentData(entity, transform);
+                WriteTransform(entity, transform);
                 WriteElevation(entity, heightOffset);
                 EntityManager.AddComponent<Updated>(entity);
                 EntityManager.AddComponent<BatchesUpdated>(entity);
@@ -6580,6 +6958,8 @@ namespace Copaste
             if (m_AlignPickArmed)
             {
                 m_HeightPickArmed = false;
+                m_AnglePickArmed = false;
+                ResetMirrorPick();
             }
         }
 
@@ -6678,7 +7058,7 @@ namespace Copaste
                 if (EntityManager.TryGetComponent(entity, out Game.Objects.Transform transform))
                 {
                     transform.m_Rotation = referenceTransform.m_Rotation;
-                    EntityManager.SetComponentData(entity, transform);
+                    WriteTransform(entity, transform);
 
                     // I bez pomeranja pozicije rotacija mora da se vidi odmah.
                     EntityManager.AddComponent<Updated>(entity);
@@ -6723,7 +7103,7 @@ namespace Copaste
                 }
 
                 transform.m_Rotation = math.mul(spin, transform.m_Rotation);
-                EntityManager.SetComponentData(entity, transform);
+                WriteTransform(entity, transform);
                 EntityManager.AddComponent<Updated>(entity);
                 EntityManager.AddComponent<BatchesUpdated>(entity);
             }
@@ -6772,7 +7152,7 @@ namespace Copaste
                 position.y = TerrainUtils.SampleHeight(ref heightData, position) + heightOffset;
 
                 transform.m_Position = position;
-                EntityManager.SetComponentData(entity, transform);
+                WriteTransform(entity, transform);
                 WriteElevation(entity, heightOffset);
                 EntityManager.AddComponent<Updated>(entity);
                 EntityManager.AddComponent<BatchesUpdated>(entity);
@@ -6967,7 +7347,7 @@ namespace Copaste
                     if (EntityManager.TryGetComponent(entity, out Game.Objects.Transform transform))
                     {
                         transform.m_Rotation = targetRotation;
-                        EntityManager.SetComponentData(entity, transform);
+                        WriteTransform(entity, transform);
 
                         // I bez pomeranja pozicije rotacija mora da se vidi odmah.
                         EntityManager.AddComponent<Updated>(entity);
@@ -7065,6 +7445,7 @@ namespace Copaste
                 if (m_HeightPickArmed)
                 {
                     m_AlignPickArmed = false; // samo jedan pick mod istovremeno
+                    m_AnglePickArmed = false;
                 }
             }
         }
@@ -7143,7 +7524,7 @@ namespace Copaste
                 }
 
                 transform.m_Position.y = targetY;
-                EntityManager.SetComponentData(entity, transform);
+                WriteTransform(entity, transform);
 
                 WriteElevation(entity, targetY - TerrainUtils.SampleHeight(ref heightData, transform.m_Position));
                 EntityManager.AddComponent<Updated>(entity);
@@ -7203,7 +7584,7 @@ namespace Copaste
                 }
 
                 transform.m_Position.y = TerrainUtils.SampleHeight(ref heightData, transform.m_Position);
-                EntityManager.SetComponentData(entity, transform);
+                WriteTransform(entity, transform);
                 WriteElevation(entity, 0f);
                 EntityManager.AddComponent<Updated>(entity);
                 EntityManager.AddComponent<BatchesUpdated>(entity);
@@ -7413,6 +7794,25 @@ namespace Copaste
                         lines.Add("BLOT|" + written.ToString(inv));
                         lines.AddRange(surfLines);
                         lines.AddRange(hashedSurfLines);
+                    }
+
+                    // Rastegljiv mesh i zastavice Elevation idu POSLE bloka placa:
+                    // stariji loader nepoznatu liniju tretira kao preskočenu
+                    // stavku i oborio bi BLOT/BSURF iza nje. "STACK|min|max" i
+                    // "EFLAGS|n" važe za POSLEDNJU stavku; stariji loaderi ih preskaču.
+                    if (item.m_HasStack)
+                    {
+                        lines.Add(string.Join("|", new string[]
+                        {
+                            "STACK",
+                            item.m_Stack.m_Range.min.ToString("R", inv),
+                            item.m_Stack.m_Range.max.ToString("R", inv),
+                        }));
+                    }
+
+                    if (item.m_HasElevation)
+                    {
+                        lines.Add("EFLAGS|" + ((int)item.m_ElevationFlags).ToString(inv));
                     }
                 }
 
@@ -7668,6 +8068,41 @@ namespace Copaste
                             ClipboardItem lotItem = items[items.Count - 1];
                             lotItem.m_SurfaceSigs = new List<SurfaceSig>();
                             items[items.Count - 1] = lotItem;
+                        }
+
+                        continue;
+                    }
+
+                    if (parts.Length == 2 && parts[0] == "EFLAGS")
+                    {
+                        if (items.Count > 0 && !lastItemSkipped &&
+                            int.TryParse(parts[1], System.Globalization.NumberStyles.Integer, inv, out int elevationFlags) &&
+                            elevationFlags >= 0 && elevationFlags <= 255)
+                        {
+                            ClipboardItem flagsItem = items[items.Count - 1];
+                            flagsItem.m_HasElevation = true;
+                            flagsItem.m_ElevationFlags = (Game.Objects.ElevationFlags)elevationFlags;
+                            items[items.Count - 1] = flagsItem;
+                        }
+
+                        continue;
+                    }
+
+                    if (parts.Length == 3 && parts[0] == "STACK")
+                    {
+                        if (items.Count > 0 && !lastItemSkipped &&
+                            TryParseBlueprintFloat(parts[1], inv, out float stackMin) &&
+                            TryParseBlueprintFloat(parts[2], inv, out float stackMax) &&
+                            IsFiniteBlueprintNumber(stackMin) && IsFiniteBlueprintNumber(stackMax) &&
+                            stackMin <= stackMax && stackMax - stackMin <= kMaxStackRange)
+                        {
+                            ClipboardItem stackItem = items[items.Count - 1];
+                            stackItem.m_HasStack = true;
+                            stackItem.m_Stack = new Game.Objects.Stack
+                            {
+                                m_Range = new Colossal.Mathematics.Bounds1(stackMin, stackMax),
+                            };
+                            items[items.Count - 1] = stackItem;
                         }
 
                         continue;
@@ -8107,6 +8542,8 @@ namespace Copaste
                 }
 
                 m_Clipboard.Clear();
+
+                m_ClipboardHasSource = false;
                 m_Clipboard.AddRange(items);
                 m_ClipboardAreas.Clear();
                 m_ClipboardAreas.AddRange(areaItems);

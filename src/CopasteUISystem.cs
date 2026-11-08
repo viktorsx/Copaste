@@ -23,17 +23,24 @@ namespace Copaste
         private ValueBinding<int> m_PropCount;
         private ValueBinding<int> m_HeightCount;
         private ValueBinding<int> m_ClipboardCount;
+        private ValueBinding<int> m_CopySerial;
         private ValueBinding<string> m_Blueprints;
         private ValueBinding<int> m_UndoCount;
         private ValueBinding<int> m_RedoCount;
         private ValueBinding<string> m_SameFilter;
         private ValueBinding<bool> m_HeightPickArmed;
+        private ValueBinding<bool> m_AnglePickArmed;
+        private ValueBinding<bool> m_MirrorPickArmed;
+        private ValueBinding<bool> m_ClipboardHasSource;
         private ValueBinding<string> m_SelectedName;
         private ValueBinding<int> m_PanelX;
+        private ValueBinding<int> m_PanelFolds;
         private ValueBinding<int> m_PanelY;
         private ValueBinding<bool> m_RandomVariation;
         private ValueBinding<bool> m_PasteKeepShape;
         private ValueBinding<bool> m_RoadSnap;
+        private ValueBinding<bool> m_RoadEndSnap;
+        private ValueBinding<bool> m_PreviewAfterCopy;
         private ValueBinding<bool> m_BuildingProps;
         private ValueBinding<bool> m_RelocateReady;
         private ValueBinding<bool> m_Relocating;
@@ -82,12 +89,13 @@ namespace Copaste
             }
 
             payload = payload.Trim().Replace(',', '.');
-            if (!float.TryParse(payload, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gap) || gap <= 0f)
+            if (!float.TryParse(payload, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gap) ||
+                float.IsNaN(gap) || float.IsInfinity(gap) || gap <= 0f)
             {
                 return -1f;
             }
 
-            return gap;
+            return System.Math.Min(gap, 1000f);
         }
         private ToolSystem m_ToolSystem;
         private CopasteToolSystem m_CopasteToolSystem;
@@ -117,14 +125,23 @@ namespace Copaste
             AddBinding(m_PropCount = new ValueBinding<int>("copaste", "propCount", 0));
             AddBinding(m_HeightCount = new ValueBinding<int>("copaste", "heightCount", 0));
             AddBinding(m_ClipboardCount = new ValueBinding<int>("copaste", "clipboardCount", 0));
+            AddBinding(m_CopySerial = new ValueBinding<int>("copaste", "copySerial", 0));
+
+            // Samopregled panela: .mjs se učita i kad DLL ne, pa panel bez
+            // ove vrednosti zna da javi korisniku umesto da ćuti.
+            AddBinding(new ValueBinding<bool>("copaste", "loaded", true));
             AddBinding(m_Blueprints = new ValueBinding<string>("copaste", "blueprints", string.Empty));
             AddBinding(m_UndoCount = new ValueBinding<int>("copaste", "undoCount", 0));
             AddBinding(m_RedoCount = new ValueBinding<int>("copaste", "redoCount", 0));
             AddBinding(m_SameFilter = new ValueBinding<string>("copaste", "sameFilter", string.Empty));
             AddBinding(m_HeightPickArmed = new ValueBinding<bool>("copaste", "heightPickArmed", false));
+            AddBinding(m_AnglePickArmed = new ValueBinding<bool>("copaste", "anglePickArmed", false));
+            AddBinding(m_MirrorPickArmed = new ValueBinding<bool>("copaste", "mirrorPickArmed", false));
+            AddBinding(m_ClipboardHasSource = new ValueBinding<bool>("copaste", "clipboardHasSource", false));
             AddBinding(m_SelectedName = new ValueBinding<string>("copaste", "selectedName", string.Empty));
             AddBinding(m_PanelX = new ValueBinding<int>("copaste", "panelX", Mod.Settings != null ? Mod.Settings.PanelX : -1));
             AddBinding(m_PanelY = new ValueBinding<int>("copaste", "panelY", Mod.Settings != null ? Mod.Settings.PanelY : -1));
+            AddBinding(m_PanelFolds = new ValueBinding<int>("copaste", "panelFolds", Mod.Settings != null ? Mod.Settings.PanelFolds : 0));
 
             // Selection filteri kao bitmask: 1=Props, 2=Trees, 4=Decals, 8=Surfaces, 16=Buildings.
             AddBinding(m_SelectionFilters = new ValueBinding<int>("copaste", "selectionFilters", CurrentFilterMask()));
@@ -219,6 +236,27 @@ namespace Copaste
                 }
             }));
 
+            AddBinding(m_RoadEndSnap = new ValueBinding<bool>("copaste", "roadEndSnap", Mod.Settings == null || Mod.Settings.RoadEndSnapPaste));
+            AddBinding(m_PreviewAfterCopy = new ValueBinding<bool>("copaste", "previewAfterCopy", Mod.Settings != null && Mod.Settings.PreviewAfterCopy));
+            AddBinding(new TriggerBinding<bool>("copaste", "setPreviewAfterCopy", (on) =>
+            {
+                if (Mod.Settings != null)
+                {
+                    Mod.Settings.PreviewAfterCopy = on;
+                    Mod.Settings.ApplyAndSave();
+                    m_PreviewAfterCopy.Update(on);
+                }
+            }));
+            AddBinding(new TriggerBinding<bool>("copaste", "setRoadEndSnap", (snap) =>
+            {
+                if (Mod.Settings != null)
+                {
+                    Mod.Settings.RoadEndSnapPaste = snap;
+                    Mod.Settings.ApplyAndSave();
+                    m_RoadEndSnap.Update(snap);
+                }
+            }));
+
             AddBinding(m_RandomVariation = new ValueBinding<bool>("copaste", "randomVariation", Mod.Settings != null && Mod.Settings.RandomPasteVariation));
             AddBinding(new TriggerBinding<bool>("copaste", "setRandomVariation", (random) =>
             {
@@ -294,6 +332,18 @@ namespace Copaste
                 }
             }));
 
+            // Sklapanje kartica: bit po kartici, upisuje se odmah u podešavanja.
+            AddBinding(new TriggerBinding<int>("copaste", "setPanelFolds", (folds) =>
+            {
+                if (Mod.Settings != null)
+                {
+                    Mod.Settings.PanelFolds = folds;
+                    Mod.Settings.ApplyAndSave();
+                }
+
+                m_PanelFolds.Update(folds);
+            }));
+
             AddBinding(new TriggerBinding("copaste", "toggleTool", () => m_CopasteToolSystem.ToggleTool()));
             AddBinding(new TriggerBinding("copaste", "saveBlueprint", () =>
             {
@@ -332,6 +382,8 @@ namespace Copaste
                 }
             }));
             AddBinding(new TriggerBinding("copaste", "actionMatchHeight", () => m_CopasteToolSystem.TriggerMatchHeight()));
+            AddBinding(new TriggerBinding("copaste", "actionMatchAngle", () => m_CopasteToolSystem.TriggerMatchAngle()));
+            AddBinding(new TriggerBinding<int>("copaste", "actionHeightFine", (steps) => m_CopasteToolSystem.TriggerHeightFine(steps)));
 
             AddBinding(new TriggerBinding("copaste", "actionCopy", () => m_CopasteToolSystem.TriggerCopy()));
             AddBinding(new TriggerBinding("copaste", "actionPaste", () => m_CopasteToolSystem.TriggerPaste()));
@@ -343,6 +395,8 @@ namespace Copaste
             AddBinding(new TriggerBinding("copaste", "actionSelectSame", () => m_CopasteToolSystem.TriggerSelectSame()));
             AddBinding(new TriggerBinding("copaste", "actionSnapGround", () => m_CopasteToolSystem.TriggerSnapGround()));
             AddBinding(new TriggerBinding<float>("copaste", "actionRotate", (degrees) => m_CopasteToolSystem.TriggerRotate(degrees)));
+            AddBinding(new TriggerBinding<float>("copaste", "setRotateStep", (degrees) => m_CopasteToolSystem.SetRotateStep(degrees)));
+            AddBinding(new TriggerBinding("copaste", "actionPasteInPlace", () => m_CopasteToolSystem.TriggerPasteInPlace()));
             AddBinding(new TriggerBinding<int>("copaste", "actionHeight", (steps) => m_CopasteToolSystem.TriggerHeight(steps)));
 
             m_ToolSystem.EventToolChanged += (tool) =>
@@ -378,10 +432,15 @@ namespace Copaste
             m_PropCount.Update(m_CopasteToolSystem.PropTargetCount);
             m_HeightCount.Update(m_CopasteToolSystem.HeightTargetCount);
             m_ClipboardCount.Update(m_CopasteToolSystem.ClipboardCount);
+            m_CopySerial.Update(m_CopasteToolSystem.CopySerial);
+            m_PreviewAfterCopy.Update(Mod.Settings != null && Mod.Settings.PreviewAfterCopy);
             m_UndoCount.Update(m_CopasteToolSystem.UndoCount);
             m_RedoCount.Update(m_CopasteToolSystem.RedoCount);
             m_SameFilter.Update(m_CopasteToolSystem.SameFilterName);
             m_HeightPickArmed.Update(m_CopasteToolSystem.HeightPickArmed);
+            m_AnglePickArmed.Update(m_CopasteToolSystem.AnglePickArmed);
+            m_MirrorPickArmed.Update(m_CopasteToolSystem.MirrorPickArmed);
+            m_ClipboardHasSource.Update(m_CopasteToolSystem.ClipboardHasSource);
             m_SelectedName.Update(m_CopasteToolSystem.SelectedPropName);
             m_AlignGapLive.Update(m_CopasteToolSystem.AlignSessionGap);
             m_AlignPickArmed.Update(m_CopasteToolSystem.AlignPickArmed);

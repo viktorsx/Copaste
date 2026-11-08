@@ -1089,7 +1089,7 @@ namespace Copaste
 
                 transform.m_Position = TransformLanePoint(ref heightData, transform.m_Position, rotation, pivot, delta);
                 transform.m_Rotation = math.normalize(math.mul(rotation, transform.m_Rotation));
-                EntityManager.SetComponentData(child, transform);
+                WriteTransform(child, transform);
                 EntityManager.AddComponent<Updated>(child);
                 EntityManager.AddComponent<BatchesUpdated>(child);
             }
@@ -1399,22 +1399,35 @@ namespace Copaste
                 // Put se ocrtava po STVARNIM ivicama kolovoza (leva i desna
                 // kriva iz EdgeGeometry, u dve polovine deonice) — ne tankom
                 // linijom po sredini kao ograde.
+                // Budžet se naplaćuje po stvarno nacrtanim delovima (jedna
+                // "jedinica" = kNetOverlaySegments linija), ne po deonici:
+                // zakrivljena deonica košta i do pedeset poziva crtanja.
+                int segmentsDrawn = 0;
                 if (EntityManager.TryGetComponent(edge, out Game.Net.EdgeGeometry geometry))
                 {
-                    DrawTessellated(overlayBuffer, geometry.m_Start.m_Left, kNetOverlaySegments / 2, 0.4f);
-                    DrawTessellated(overlayBuffer, geometry.m_Start.m_Right, kNetOverlaySegments / 2, 0.4f);
-                    DrawTessellated(overlayBuffer, geometry.m_End.m_Left, kNetOverlaySegments / 2, 0.4f);
-                    DrawTessellated(overlayBuffer, geometry.m_End.m_Right, kNetOverlaySegments / 2, 0.4f);
+                    segmentsDrawn += DrawTessellated(overlayBuffer, geometry.m_Start.m_Left, kNetOverlaySegments / 2, 0.4f);
+                    segmentsDrawn += DrawTessellated(overlayBuffer, geometry.m_Start.m_Right, kNetOverlaySegments / 2, 0.4f);
+                    segmentsDrawn += DrawTessellated(overlayBuffer, geometry.m_End.m_Left, kNetOverlaySegments / 2, 0.4f);
+                    segmentsDrawn += DrawTessellated(overlayBuffer, geometry.m_End.m_Right, kNetOverlaySegments / 2, 0.4f);
 
-                    // Tanka srednja linija uz okvir — pomaže da se vidi osa.
-                    DrawTessellated(overlayBuffer, edgeCurve.m_Bezier, kNetOverlaySegments, 0.2f);
+                    // Srednja linija uz okvir — pomaže da se vidi osa. Kad je
+                    // deonica sama obeležena, sredina je traka za savijanje,
+                    // pa se crta deblje da se razlikuje od strana koje pomeraju.
+                    // Dok se ručka vuče, srednja linija se ne crta: smeta oku
+                    // i poklapa se sa kružićima.
+                    bool bendTarget = m_SelectedNetEdges.Count == 1 && m_SelectedNodes.Count == 0 &&
+                        m_SelectedLanes.Count == 0 && m_Selected.Count == 0 && m_SelectedSurfaces.Count == 0;
+                    if (!(bendTarget && m_HandleDragging))
+                    {
+                        segmentsDrawn += DrawTessellated(overlayBuffer, edgeCurve.m_Bezier, kNetOverlaySegments, bendTarget ? 0.3f : 0.2f);
+                    }
                 }
                 else
                 {
-                    DrawTessellated(overlayBuffer, edgeCurve.m_Bezier, kNetOverlaySegments, 0.4f);
+                    segmentsDrawn += DrawTessellated(overlayBuffer, edgeCurve.m_Bezier, kNetOverlaySegments, 0.4f);
                 }
 
-                drawn++;
+                drawn += math.max(1, segmentsDrawn / kNetOverlaySegments);
             }
         }
 
@@ -1446,7 +1459,7 @@ namespace Copaste
             return deviation < 0.25f ? 2 : math.clamp((int)math.ceil(deviation), 3, maxSegments);
         }
 
-        private void DrawTessellated(OverlayRenderSystem.Buffer overlayBuffer, Bezier4x3 bezier, int segments, float width)
+        private int DrawTessellated(OverlayRenderSystem.Buffer overlayBuffer, Bezier4x3 bezier, int segments, float width)
         {
             segments = AdaptiveSegments(bezier, math.max(2, segments));
             float3 previous = MathUtils.Position(bezier, 0f);
@@ -1456,6 +1469,8 @@ namespace Copaste
                 overlayBuffer.DrawLine(kSelectedColor, new Line3.Segment(previous, current), width);
                 previous = current;
             }
+
+            return segments;
         }
 
         // Undo snimci: čvorovi (pozicija+rotacija) + SVE njihove ivice (cela
@@ -2473,11 +2488,23 @@ namespace Copaste
                 return;
             }
 
-            ApplyPastedNetNodeUpgrade(node, toStart <= toEnd ? record.m_StartNodeIndex : record.m_EndNodeIndex);
+            bool startSide = toStart <= toEnd;
+            if (startSide ? record.m_StartAttached : record.m_EndAttached)
+            {
+                return;
+            }
+
+            ApplyPastedNetNodeUpgrade(node, startSide ? record.m_StartNodeIndex : record.m_EndNodeIndex);
         }
 
         private void ApplyPastedNetNodeUpgrade(Entity node, int index)
         {
+            // Zatečen čvor na koji se kopija zakačila zadržava svoje stanje.
+            if (IsStampAttachedNode(node))
+            {
+                return;
+            }
+
             // Prvo markeri: kruzni tok/rucni semafor su POD-OBJEKTI cvora, ne
             // flagovi (dokaz u dijagnostici: RA cvorovi nemaju Upgraded).
             ApplyPastedNetNodeMarkers(node, index);
@@ -2661,6 +2688,21 @@ namespace Copaste
                     endNodePoint = WeldCourseEndpoint(points[3], true, startNodePoint);
                 }
 
+                // Kraj koji se kači za postojeći čvor: tačka kursa je tačka
+                // tog čvora (igra čvor koristi po entitetu, pozicija ide uz
+                // njega), kriva ostaje kakva jeste.
+                bool startAttached = TryGetNetEndAttach(item.m_StartNodeIndex, out Entity startAttachNode, out float3 startAttachPoint);
+                bool endAttached = TryGetNetEndAttach(item.m_EndNodeIndex, out Entity endAttachNode, out float3 endAttachPoint);
+                if (startAttached)
+                {
+                    startNodePoint = startAttachPoint;
+                }
+
+                if (endAttached)
+                {
+                    endNodePoint = endAttachPoint;
+                }
+
                 // Stari blueprint bez tabele: weld tacka mora i u krivu (kao
                 // ranije), inace nema poklapanja.
                 if (!hasStartNode)
@@ -2716,6 +2758,21 @@ namespace Copaste
                 course.m_EndPosition.m_Position = endNodePoint;
                 course.m_EndPosition.m_Elevation = new float2(endElevation, endElevation);
 
+                // Postojeći čvor kao kraj kursa: isto što igrin alat upiše
+                // kad kontrolna tačka uhvati čvor (GetCoursePos), pa
+                // GenerateNodesSystem ponovo koristi čvor umesto novog.
+                if (startAttached)
+                {
+                    course.m_StartPosition.m_Entity = startAttachNode;
+                    course.m_StartPosition.m_SplitPosition = 0f;
+                }
+
+                if (endAttached)
+                {
+                    course.m_EndPosition.m_Entity = endAttachNode;
+                    course.m_EndPosition.m_SplitPosition = 0f;
+                }
+
                 buffer.AddComponent(definitionEntity, creation);
                 buffer.AddComponent(definitionEntity, course);
                 if (item.m_HasUpgrade)
@@ -2743,6 +2800,8 @@ namespace Copaste
                     m_NetCurve = bezier,
                     m_StartNodeWorld = startNodePoint,
                     m_EndNodeWorld = endNodePoint,
+                    m_StartAttached = startAttached,
+                    m_EndAttached = endAttached,
                 });
             }
 
@@ -2756,6 +2815,7 @@ namespace Copaste
             {
                 GetClipboardNetNodeUpgrade(n, out bool nodeHasUpgrade, out CompositionFlags nodeUpgrade);
                 if (!nodeHasUpgrade ||
+                    m_NetEndAttach.ContainsKey(n) ||
                     n >= m_ClipboardNetNodePrefabs.Count ||
                     m_ClipboardNetNodePrefabs[n] == Entity.Null ||
                     !TryGetClipboardNodePoint(n, anchorTerrain, anchor, baseDelta, out float3 nodePoint))
@@ -2860,6 +2920,12 @@ namespace Copaste
                     m_PostPasteFix[j] = record;
                     claimed.Add(candidate.m_Entity);
                     ApplyPastedNetEdgeFix(candidate.m_Entity, record);
+                    if (DevLogOn && (record.m_StartAttached || record.m_EndAttached) &&
+                        EntityManager.TryGetComponent(candidate.m_Entity, out Game.Net.Edge resolvedEdge))
+                    {
+                        Dev($"pasted edge {E(candidate.m_Entity)} resolved: start {E(resolvedEdge.m_Start)}{(IsStampAttachedNode(resolvedEdge.m_Start) ? " (attached node)" : "")}, end {E(resolvedEdge.m_End)}{(IsStampAttachedNode(resolvedEdge.m_End) ? " (attached node)" : "")}; record attached start={record.m_StartAttached} end={record.m_EndAttached}");
+                    }
+
                     break;
                 }
             }
@@ -3878,8 +3944,8 @@ namespace Copaste
                         bool sameClipboard = record.m_ClipboardGeneration == m_ClipboardNetGeneration;
                         CompositionFlags recordStartUpgrade = default;
                         CompositionFlags recordEndUpgrade = default;
-                        bool recordStartHasUpgrade = sameClipboard && TryGetRecordNodeUpgrade(record.m_StartNodeIndex, out recordStartUpgrade);
-                        bool recordEndHasUpgrade = sameClipboard && TryGetRecordNodeUpgrade(record.m_EndNodeIndex, out recordEndUpgrade);
+                        bool recordStartHasUpgrade = sameClipboard && !record.m_StartAttached && TryGetRecordNodeUpgrade(record.m_StartNodeIndex, out recordStartUpgrade);
+                        bool recordEndHasUpgrade = sameClipboard && !record.m_EndAttached && TryGetRecordNodeUpgrade(record.m_EndNodeIndex, out recordEndUpgrade);
                         snapshots.Add(new NetEdgeSnapshot
                         {
                             m_Entity = Entity.Null,
@@ -3900,8 +3966,8 @@ namespace Copaste
                             m_StartNodeUpgrade = recordStartUpgrade,
                             m_EndNodeHasUpgrade = recordEndHasUpgrade,
                             m_EndNodeUpgrade = recordEndUpgrade,
-                            m_StartMarkers = sameClipboard ? CollectClipboardMarkers(record.m_StartNodeIndex) : null,
-                            m_EndMarkers = sameClipboard ? CollectClipboardMarkers(record.m_EndNodeIndex) : null,
+                            m_StartMarkers = sameClipboard && !record.m_StartAttached ? CollectClipboardMarkers(record.m_StartNodeIndex) : null,
+                            m_EndMarkers = sameClipboard && !record.m_EndAttached ? CollectClipboardMarkers(record.m_EndNodeIndex) : null,
                         });
                     }
 
@@ -4859,7 +4925,7 @@ namespace Copaste
                 }
 
                 transform.m_Position += delta;
-                EntityManager.SetComponentData(child, transform);
+                WriteTransform(child, transform);
                 EntityManager.AddComponent<Updated>(child);
                 EntityManager.AddComponent<BatchesUpdated>(child);
             }

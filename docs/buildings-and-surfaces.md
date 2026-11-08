@@ -33,11 +33,21 @@ filter off the tool behaves exactly like the props-only versions.
 Copy, paste, blueprints, undo of a paste, **transforms** (move drag,
 right-drag group rotation, nudge, Alt+wheel spin, undo/redo), **Relocate**,
 **road snap**, **height** (PgUp/PgDn, End, Match H - the whole lot moves
-through the sub-tree primitive) and **delete with undo**. Align tools skip
-buildings (the UI disables them when nothing in the selection can take
-them). Buildings under construction (`Game.Objects.UnderConstruction`) are
-never transformed - the construction flow would race our sub-tree writes - 
-but they CAN be deleted, and delete-undo snapshots them too.
+through the sub-tree primitive) and **delete with undo**. The row and
+distribution align tools skip buildings (the UI disables them when nothing
+in the selection can take them). The **Rotation** align (Shift+Home or the
+panel button, `ArmAnglePick` in `CopasteToolSystem.MatchAngle.cs`) does
+take them: it arms only when the selection holds a prop or a movable
+building (`SelectionHasRotatableObjects`), and the next click on an object
+calls `MatchSelectionAngle`, which collects the targets whose yaw differs
+from the clicked object's, pushes one transform undo record only if there
+are any, rotates props in place and movable buildings through
+`TransformBuilding(entity, zero, yawDelta, pivot = own position)` with the
+sub-prop layout captured first and a delayed settle scheduled, then runs
+`SettleAfterRotation`. Buildings under construction
+(`Game.Objects.UnderConstruction`) are never transformed - the construction
+flow would race our sub-tree writes - but they CAN be deleted, and
+delete-undo snapshots them too.
 
 ## Selection filters
 
@@ -282,6 +292,29 @@ Construction completes within a tick and the game itself builds the sidewalk,
 driveways and attached props - identical to a hand-placed building. This is
 done exactly once, at resolution time (never in the repeated fix-up pass, which
 would loop construction forever).
+
+### Finishing construction while paused
+
+`BuildingConstructionSystem` runs in the simulation phase, which does not
+tick while the game is paused, so a building pasted on pause stood
+unfinished, without road access and immovable, until time was let run.
+The system is self-contained and can be run on demand, but not from the
+tool: it writes through `EndFrameBarrier`, which accepts new command
+buffers only after `AllowBarrier` in the game's `MainLoop`, and the
+`ToolUpdate` phase comes before that, so a call from `OnUpdate` threw
+"Trying to create EntityCommandBuffer when it's not allowed".
+
+`CopasteConstructionSystem` (`src/CopasteConstructionSystem.cs`) is
+registered at `SystemUpdatePhase.PostSimulation`, which runs every frame,
+paused or not, from `LateUpdate` inside the allowed window. The tool only
+files a request: at post-paste frame 3 `RequestPastedConstruction` counts
+the resolved pasted buildings that still carry `UnderConstruction` and calls
+`Request(count)`. On its next update the system calls
+`BuildingConstructionSystem.Update()` once, and only when
+`SimulationSystem.selectedSpeed == 0`. While the simulation runs the request
+is dropped: the game finishes construction itself within its 64-frame
+interval, and a second call in the same frame would build the sidewalks
+twice.
 
 Notes from testing: grown (zoned) buildings pasted outside zoning persist;
 signature/unique buildings paste when *Ignore placement errors when pasting* is on (the

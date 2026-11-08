@@ -57,17 +57,29 @@ is load-bearing:
 
 1. **"To prop" pick armed** → clicked prop becomes the align reference.
 2. **Match H pick armed** → clicked prop donates its height.
-3. **Ctrl+click cycle picking** (see below) - only when the ray actually hit an
+3. **Rotation pick armed** (`m_AnglePickArmed`, Shift+Home or the panel's
+   Rotation button) → every selected prop and movable building turns in
+   place to the clicked object's yaw (`MatchSelectionAngle`, in
+   `CopasteToolSystem.MatchAngle.cs`). Arming requires something rotatable
+   in the selection (`SelectionHasRotatableObjects`); roads, fences and
+   surfaces do not count.
+4. **Match H on a network point** → a node, segment or fence under the
+   cursor donates its height when no object was hit.
+5. **Ctrl+click cycle picking** (see below) - only when the ray actually hit an
    *object* (prop or building) and a candidate exists; otherwise the click falls
    through.
-4. **Press on a prop** → remember it (`m_LeftPressEntity`); on release it's a
+6. **Lane align triangle, curve handle** (see [networks.md](networks.md)).
+7. **Press on a prop** → remember it (`m_LeftPressEntity`); on release it's a
    click-select, or if the mouse traveled > 0.4 m first it becomes a move drag.
-5. **Press on ground, or on anything not selectable** → marquee start; when
+8. **Press on ground, or on anything not selectable** → marquee start; when
    the ray hit an object (a roof, a canopy), the corner is re-anchored to the
    terrain under the cursor so the box never starts in the air.
 
-Pick modes are mutually exclusive (arming one disarms the other) and auto-disarm
+Pick modes are mutually exclusive (arming one disarms the others) and auto-disarm
 when the selection becomes empty, so a swallowed-click state can't persist.
+The whole chain is skipped while a curve handle is being dragged: a modifier
+change mid-drag can re-trigger the apply action without a new press, and the
+chain would otherwise restart and open a marquee under the drag.
 
 ## Click selection
 
@@ -157,10 +169,21 @@ Two subtleties:
 instead of the whole selection - used for touch-ups after align operations.
 
 **Grabbing without a prop:** pressing on an already-selected net node (its
-radius), segment or fence curve (proximity), or painted surface (inside the
-polygon) starts the same move drag with `m_LeftPressEntity = Entity.Null` - 
+radius), segment, fence curve or painted surface (inside the polygon)
+starts the same move drag with `m_LeftPressEntity = Entity.Null` - 
 networks-, fence- and surface-only selections drag directly.
-Shift is excluded (it edits the selection).
+Shift is excluded (it edits the selection). `TryGrabSelection` refuses the
+grab when the pick under the cursor is an *unselected* node, segment or
+fence: the click then belongs to selection, not to the drag.
+
+The grab zones differ by kind. A selected road segment accepts the press
+anywhere within half its road width plus 1 m (`GetNetHalfWidth`, never
+less than the 2.5 m pick threshold), but when that segment is the only
+thing selected the 2.5 m strip along its centre line belongs to bending
+(`TryBeginHandleDrag` runs before `TryGrabSelection`), so the sides move
+and the middle bends. A fence accepts the press within the lane pick
+threshold, except on its blue middle handle, which bends. Details in
+[networks.md](networks.md#grab-zones-of-a-single-segment).
 
 Height above terrain is preserved per prop: each `MoveItem` stores
 `heightOffset = y - terrainHeight(pos)` and the new y is re-sampled at the
@@ -169,10 +192,15 @@ destination.
 ## Rotation
 
 - **RMB drag** rotates the whole selection around its center; holding **Alt**
-  snaps to 45° steps (`kRotateSnap`).
-- **Comma / Period** (and the Shift variants, four separate bindings so each
-  is visible in Options) rotate while held: `GetRotateInputDelta` sums
-  `kKeyRotateSpeed` (60°/s) and `kKeyRotateFineSpeed` (10°/s) per frame.
+  snaps to the panel's **Rotate by** angle when one is entered, otherwise to
+  45° steps (`RotateSnapRadians`: the panel reports the field through the
+  `setRotateStep` trigger into `SetRotateStep`, 0 meaning an empty field and
+  the `kRotateSnap` default).
+- **Semicolon / Quote** (and the Ctrl variants for the fine speed, four
+  separate bindings so each is visible in Options) rotate while held:
+  `GetRotateInputDelta` sums `kKeyRotateSpeed` (60°/s) and
+  `kKeyRotateFineSpeed` (10°/s) per frame. The defaults moved off Comma and
+  Period because the game binds Period to photo mode.
   In select mode the first frame of a press opens the gesture
   (`m_KeyRotateActive`: selection center + one `PushTransformUndo`), every
   frame rotates, and the frame after the last key is released runs
@@ -191,8 +219,15 @@ destination.
 
 ## Height controls
 
-- PgUp/PgDn: raise/lower the selection (works in paste mode too, adjusting the
-  preview's height boost)
+- PgUp/PgDn: raise/lower the selection at 4 m/s while held (works in paste
+  mode too, adjusting the preview's height boost)
+- Ctrl+PgUp/PgDn (`RaiseFine`/`LowerFine` actions): a tap moves 0.1 m
+  (`kFineHeightStep`), holding moves at 0.5 m/s (`kFineHeightSpeed`).
+  `GetFineHeightDelta` is added into `GetHeightInputDelta`, so every consumer
+  (selection, paste boost, the sticky curve handle) gets both speeds from one
+  value; the undo push sites test `HeightKeyPressedThisFrame`, which covers
+  all four keys. The panel arrows do the same fine step on Ctrl+click
+  through `TriggerHeightFine(steps)` (`actionHeightFine` trigger).
 - End: snap to ground (reset elevation)
 - Home / "Match H": arms height picking; the next clicked prop's absolute
   height is applied to the whole selection

@@ -35,8 +35,10 @@ namespace Copaste
         // simetričan, za razliku od rešavanja preko jedne tačke.
         private const int kCurveHandleIndex = 4;
 
-        // Koliko sme da se promaši kriva da bi se ipak uhvatila (metara).
-        private const float kCurveGrabRadius = 6f;
+        // Srednja traka deonice koja SAVIJA (metara od ose, sa svake strane).
+        // Dalje od ose, do ivice kolovoza, pritisak hvata CEO segment u
+        // pomeranje (TryGrabSelection), pa sredina i strane rade različito.
+        private const float kCurveGrabRadius = 2.5f;
 
         // Parametar duž krive na kom je kriva uhvaćena, i razmak od kursora
         // u tom trenutku (da hvatanje ne teleportuje krivu).
@@ -88,6 +90,16 @@ namespace Copaste
         // Treći kružić na SREDINI pravca (ljubičast): bilo koja srednja ručka
         // uvučena u njega ispravlja CEO segment odjednom.
         private static readonly UnityEngine.Color kHandleCenterColor = new UnityEngine.Color(0.72f, 0.5f, 1f, 0.6f);
+
+        // Ograda: stalni veći kružić na sredini krive je jedina meta za
+        // savijanje tela; ostatak ograde pomera celu ogradu.
+        private const float kLaneMidGrabRadius = 2.2f;
+
+        // Undo za vuču ručke ide tek na prvi stvarni pomak miša: klik bez
+        // pomaka (obeleži ili skloni tačku) ne sme da ostavi prazan zapis.
+        private bool m_HandleUndoPending;
+        private float2 m_HandleDragMouse;
+        private static readonly UnityEngine.Color kLaneMidHandleColor = new UnityEngine.Color(0.35f, 0.8f, 1f, 0.95f);
 
         private bool m_HandleDragging;
         private bool m_HandleIsLane;
@@ -264,13 +276,39 @@ namespace Copaste
                     MathUtils.Distance(curve.m_Bezier.xz, cursorFlat, out float grabT);
 
                     // Krajevi se ne hvataju ovako — tamo su krajnje ručke.
-                    // Telo krive je NEVIDLJIVA meta široka šest metara i mora
+                    // Telo krive je srednja traka uz osu (ostatak širine
+                    // kolovoza pomera ceo segment) i mora
                     // da ustupi: ako je pod kursorom neki drugi selektabilan
                     // objekat, klik pripada njemu. Bez ovoga se pored savijene
                     // deonice ne može selektovati ništa — klik se tiho pojede.
                     bool blockedByOther = hitEntity != Entity.Null && hitEntity != entity;
+
+                    // Ograda nema širinu, pa telo ne sme da bude meta za
+                    // savijanje bilo gde: savija se SAMO veći kružić na
+                    // sredini, a pritisak drugde po ogradi je pomeranje cele
+                    // ograde (TryGrabSelection).
+                    if (isLane)
+                    {
+                        // Neobeležena: samo plavi kružić na sredini hvata (i
+                        // obeležava). Obeležena (zelena tačka): ceo trup
+                        // ograde savija, pa pomeranja nema dok se ne skloni.
+                        float2 laneMid = MathUtils.Position(curve.m_Bezier.xz, 0.5f);
+                        bool armedBody = m_StickyHandleIndex == kCurveHandleIndex && m_StickyHandleEntity == entity;
+                        bool nearMid = math.distance(laneMid, cursorFlat) <= kLaneMidGrabRadius;
+
+                        // Druga, neobeležena ograda pod kursorom ima prednost
+                        // (isto pravilo kao kod hvatanja selekcije).
+                        if (SelectFences && TryPickLaneAt(cursorOnCurve, out Entity otherLane) && otherLane != entity)
+                        {
+                            blockedByOther = true;
+                        }
+
+                        bool onBody = math.distance(MathUtils.Position(curve.m_Bezier.xz, grabT), cursorFlat) <= kLanePickThreshold;
+                        grabT = !blockedByOther && (nearMid || (armedBody && onBody)) ? 0.5f : -1f;
+                    }
+
                     if (!blockedByOther && grabT > 0.12f && grabT < 0.88f &&
-                        math.distance(MathUtils.Position(curve.m_Bezier.xz, grabT), cursorFlat) <= kCurveGrabRadius)
+                        math.distance(MathUtils.Position(curve.m_Bezier.xz, grabT), cursorFlat) <= math.max(kCurveGrabRadius, isLane ? kLaneMidGrabRadius : 0f))
                     {
                         m_CurveGrabT = grabT;
 
@@ -333,8 +371,12 @@ namespace Copaste
                 return true;
             }
 
-            // Undo PRE prvog pomaka — lane/net snimci hvataju celu krivu.
-            PushTransformUndo();
+            // Undo ide na prvi stvarni pomak (UpdateHandleDrag): klik bez
+            // pomaka ne pravi zapis.
+            m_HandleUndoPending = true;
+            m_HandleDragMouse = UnityEngine.InputSystem.Mouse.current != null
+                ? (float2)UnityEngine.InputSystem.Mouse.current.position.ReadValue()
+                : float2.zero;
 
             TerrainHeightData heightData = m_TerrainSystem.GetHeightData();
             float3 point = GetHandlePosition(curve.m_Bezier, bestIndex);
@@ -367,6 +409,20 @@ namespace Copaste
                 // preskače. Ručka ostaje gde jeste dok se miš ne vrati na
                 // stranu na kojoj projekcija postoji.
                 return;
+            }
+
+            if (m_HandleUndoPending)
+            {
+                float2 mouseNow = UnityEngine.InputSystem.Mouse.current != null
+                    ? (float2)UnityEngine.InputSystem.Mouse.current.position.ReadValue()
+                    : m_HandleDragMouse;
+                if (math.distance(mouseNow, m_HandleDragMouse) < 3f)
+                {
+                    return;
+                }
+
+                PushTransformUndo();
+                m_HandleUndoPending = false;
             }
 
             TerrainHeightData heightData = m_TerrainSystem.GetHeightData();
@@ -675,9 +731,21 @@ namespace Copaste
             }
 
             // Puštena ručka ostaje IZABRANA (klik = selekcija tačke).
-            m_StickyHandleIndex = m_HandleIndex;
-            m_StickyHandleEntity = m_HandleEntity;
-            m_StickyCurveGrabT = m_CurveGrabT;
+            // Izuzetak: klik bez pomaka na već obeleženu sredinu ograde je
+            // prekidač, sklanja zelenu tačku i vraća pomeranje.
+            bool clickOnly = m_HandleUndoPending;
+            m_HandleUndoPending = false;
+            if (clickOnly && m_HandleIsLane && m_HandleIndex == kCurveHandleIndex)
+            {
+                m_StickyHandleIndex = -1;
+                m_StickyHandleEntity = Entity.Null;
+            }
+            else
+            {
+                m_StickyHandleIndex = m_HandleIndex;
+                m_StickyHandleEntity = m_HandleEntity;
+                m_StickyCurveGrabT = m_CurveGrabT;
+            }
 
             // Ofset hvatanja se poništava: obeležena tačka od sada LEŽI na
             // krivoj, pa PgUp/PgDn nad njom sme da je diže bez bočnog skoka.
@@ -772,6 +840,25 @@ namespace Copaste
             // prvi klik izgleda progutan, a PgUp radi na nevidljivoj tački.
             bool bodyActive = (m_HandleDragging && m_HandleIndex == kCurveHandleIndex) ||
                 (!m_HandleDragging && m_StickyHandleIndex == kCurveHandleIndex && entity == m_StickyHandleEntity);
+            if (isLane)
+            {
+                // Ograda: srednji kružić (plav) se crta kad se ne vuče druga
+                // ručka, veći i druge boje od kontrolnih i od ljubičastog
+                // vodiča za ispravljanje, da se vidi gde se savija a gde pomera.
+                if (!m_HandleDragging && !bodyActive)
+                {
+                    overlayBuffer.DrawCircle(
+                        kLaneMidHandleColor,
+                        default,
+                        0.3f,
+                        0,
+                        new float2(0f, 1f),
+                        MathUtils.Position(curve.m_Bezier, 0.5f),
+                        kLaneMidGrabRadius * 2f);
+                }
+            }
+
+            // Obeležena tačka (mali zeleni kružić) ide i preko plavog.
             if (bodyActive)
             {
                 float3 bodyPoint = MathUtils.Position(curve.m_Bezier, m_HandleDragging ? m_CurveGrabT : m_StickyCurveGrabT);

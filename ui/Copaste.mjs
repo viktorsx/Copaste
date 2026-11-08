@@ -32,18 +32,27 @@ const register = (moduleRegistry) => {
     const propCount$ = bindValue("copaste", "propCount", 0);
     const heightCount$ = bindValue("copaste", "heightCount", 0);
     const clipboardCount$ = bindValue("copaste", "clipboardCount", 0);
+    const copySerial$ = bindValue("copaste", "copySerial", 0);
+    // Samopregled: DLL postavlja true; bez DLL-a ostaje fallback false.
+    const loaded$ = bindValue("copaste", "loaded", false);
     const blueprints$ = bindValue("copaste", "blueprints", "");
     const undoCount$ = bindValue("copaste", "undoCount", 0);
     const redoCount$ = bindValue("copaste", "redoCount", 0);
     const sameFilter$ = bindValue("copaste", "sameFilter", "");
     const heightPickArmed$ = bindValue("copaste", "heightPickArmed", false);
+    const anglePickArmed$ = bindValue("copaste", "anglePickArmed", false);
+    const mirrorPickArmed$ = bindValue("copaste", "mirrorPickArmed", false);
+    const clipboardHasSource$ = bindValue("copaste", "clipboardHasSource", false);
+    const previewAfterCopy$ = bindValue("copaste", "previewAfterCopy", false);
     const version$ = bindValue("copaste", "version", "");
     const selectedName$ = bindValue("copaste", "selectedName", "");
     const panelX$ = bindValue("copaste", "panelX", -1);
+    const panelFolds$ = bindValue("copaste", "panelFolds", 60);
     const panelY$ = bindValue("copaste", "panelY", -1);
     const randomVariation$ = bindValue("copaste", "randomVariation", false);
     const pasteKeepShape$ = bindValue("copaste", "pasteKeepShape", false);
     const roadSnap$ = bindValue("copaste", "roadSnap", true);
+    const roadEndSnap$ = bindValue("copaste", "roadEndSnap", true);
     const buildingProps$ = bindValue("copaste", "buildingProps", false);
     const selectionFilters$ = bindValue("copaste", "selectionFilters", 15);
     const relocateReady$ = bindValue("copaste", "relocateReady", false);
@@ -129,11 +138,37 @@ const register = (moduleRegistry) => {
       const propCount = useValue(propCount$);
       const heightCount = useValue(heightCount$);
       const clipboard = useValue(clipboardCount$);
+      const copySerial = useValue(copySerial$);
+      const loaded = useValue(loaded$);
+
+      // "Copied" umesto "Clipboard" dve sekunde posle svakog kopiranja.
+      const [copiedAt, setCopiedAt] = React.useState(0);
+      React.useEffect(() => {
+        if (copySerial > 0) {
+          setCopiedAt(Date.now());
+          const id = setTimeout(() => setCopiedAt(0), 2000);
+          return () => clearTimeout(id);
+        }
+      }, [copySerial]);
+
+      // Panel bez DLL-a (pokvareno skidanje): posle par sekundi umesto
+      // dugmadi stoji poruka šta da se uradi.
+      const [loadWait, setLoadWait] = React.useState(true);
+      React.useEffect(() => {
+        const id = setTimeout(() => setLoadWait(false), 4000);
+        return () => clearTimeout(id);
+      }, []);
+      // Aktivan alat je dokaz da DLL radi (stariji DLL nema "loaded" vezu).
+      const notLoaded = !loaded && !active && !loadWait;
       const blueprintsRaw = useValue(blueprints$);
       const undoCount = useValue(undoCount$);
       const redoCount = useValue(redoCount$);
       const sameFilter = useValue(sameFilter$);
       const heightPickArmed = useValue(heightPickArmed$);
+      const anglePickArmed = useValue(anglePickArmed$);
+      const mirrorPickArmed = useValue(mirrorPickArmed$);
+      const clipboardHasSource = useValue(clipboardHasSource$);
+      const previewAfterCopy = useValue(previewAfterCopy$);
       const [renaming, setRenaming] = React.useState(null);
       const [renameValue, setRenameValue] = React.useState("");
       const [alignGap, setAlignGap] = React.useState("");
@@ -148,11 +183,23 @@ const register = (moduleRegistry) => {
       }, [active]);
 
       // "Rotate by": ugao u stepenima za dugmad rotacije; prazno = 45.
+      // Brojčana polja primaju samo cifre i jedan decimalni znak.
+      const numericOnly = (value) => {
+        const cleaned = String(value || "").replace(/[^0-9.,]/g, "");
+        const first = cleaned.search(/[.,]/);
+        return first < 0 ? cleaned : cleaned.slice(0, first + 1) + cleaned.slice(first + 1).replace(/[.,]/g, "");
+      };
       const [rotAngle, setRotAngle] = React.useState("");
       const rotAngleValue = () => {
         const v = Math.abs(parseFloat((rotAngle || "").replace(",", ".")));
         return isNaN(v) || v < 0.01 ? 45 : Math.min(360, v);
       };
+      // Ugao iz polja ide i u alat: ALT + desni klik se lepi na njega
+      // (prazno polje = 45°).
+      React.useEffect(() => {
+        const v = Math.abs(parseFloat((rotAngle || "").replace(",", ".")));
+        trigger("copaste", "setRotateStep", isNaN(v) || v < 0.01 ? 0 : Math.min(360, v));
+      }, [rotAngle]);
       const stepRotAngle = (dir) => {
         let v = parseFloat((rotAngle || "").replace(",", "."));
         v = isNaN(v) ? 45 : v;
@@ -165,9 +212,11 @@ const register = (moduleRegistry) => {
       const selectedName = useValue(selectedName$);
       const savedX = useValue(panelX$);
       const savedY = useValue(panelY$);
+      const panelFolds = useValue(panelFolds$);
       const randomVariation = useValue(randomVariation$);
       const pasteKeepShape = useValue(pasteKeepShape$);
       const roadSnap = useValue(roadSnap$);
+      const roadEndSnap = useValue(roadEndSnap$);
       const buildingProps = useValue(buildingProps$);
       const selectionFilters = useValue(selectionFilters$);
       const relocateReady = useValue(relocateReady$);
@@ -222,7 +271,9 @@ const register = (moduleRegistry) => {
       const [bpPage, setBpPage] = React.useState(0);
       const [selPage, setSelPage] = React.useState(0);
 
-      if (!active) {
+      // Panel bez DLL-a ostaje vidljiv da ispiše poruku (active je tada
+      // zauvek false).
+      if (!active && !notLoaded) {
         return null;
       }
 
@@ -332,10 +383,29 @@ const register = (moduleRegistry) => {
         return withTooltip(tooltip, btn);
       };
 
-      const section = (title, ...rows) =>
-        h("div", { key: title, className: "copasteCard" },
-          h("div", { className: "copasteSectionTitle" }, title),
-          ...rows);
+      // Kartica sa sklopivim telom: klik na naslov sklapa i otvara, stanje
+      // se pamti po bitu u podešavanjima. `right` (npr. pager) ostaje u
+      // naslovu i ne sklapa.
+      const FOLD_SELECTION = 1, FOLD_SELECTED = 2, FOLD_CLIPBOARD = 4, FOLD_EDIT = 8, FOLD_ALIGN = 16, FOLD_BLUEPRINTS = 32;
+      const card = (title, bit, right, ...rows) => {
+        const folded = (panelFolds & bit) !== 0;
+        return h(
+          "div",
+          { key: title, className: "copasteCard" + (folded ? " copasteCardFolded" : "") },
+          h(
+            "div",
+            { className: "copasteCardHead", onClick: () => trigger("copaste", "setPanelFolds", panelFolds ^ bit) },
+            h("div", { className: "copasteFoldDot" + (folded ? "" : " copasteFoldDotOn") }),
+            h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, title),
+            right && !folded
+              ? h("div", { className: "copasteCardHeadRight", onClick: (e) => e.stopPropagation() }, right)
+              : null,
+            h("img", { className: "copasteFoldIcon" + (folded ? "" : " copasteFoldIconOpen"), src: "coui://copaste/chevr.svg" })
+          ),
+          ...(folded ? [] : rows)
+        );
+      };
+      const section = (title, bit, ...rows) => card(title, bit, null, ...rows);
 
       // Selection filter čip: klik = on/off, desni klik = solo (samo ta
       // kategorija; ponovni desni klik na jedinu uključenu vraća sve).
@@ -353,6 +423,40 @@ const register = (moduleRegistry) => {
                   trigger("copaste", "soloSelectionFilter", bit);
                 }
               },
+            },
+            icon ? h("img", { src: "coui://copaste/" + icon }) : null,
+            label
+          )
+        );
+
+      // Red sa naslovom levo i prekidačem On/Off desno.
+      const switchRow = (label, on, tooltip, onClick) =>
+        h(
+          "div",
+          { key: label, className: "copasteSubTitleRow" },
+          h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, label),
+          withTooltip(
+            tooltip,
+            h(
+              "button",
+              {
+                className: "copasteSwitch" + (on ? " copasteSwitchOn" : ""),
+                onClick: onClick,
+              },
+              on ? t("ON", "On") : t("OFF", "Off")
+            )
+          )
+        );
+
+      const optionChip = (label, on, tooltip, onClick, icon) =>
+        withTooltip(
+          tooltip,
+          h(
+            "div",
+            {
+              key: label,
+              className: "copasteChip" + (on ? " copasteChipOn" : ""),
+              onClick: onClick,
             },
             icon ? h("img", { src: "coui://copaste/" + icon }) : null,
             label
@@ -446,10 +550,14 @@ const register = (moduleRegistry) => {
       // logotipa (hover na COPASTE natpis), i dalje prati aktivni mod.
       const hintText = relocating
         ? t("HINT_RELOCATE", "Building follows the cursor • Road snap sets the facing • Click: place • Tab/RMB: cancel")
+        : mirrorPickArmed
+        ? t("HINT_MIRROR_PICK", "Click a road or an object: the copy appears mirrored across it • RMB: cancel")
         : pasteMode
         ? t("HINT_PASTE", "Click: place • RMB drag: rotate • PgUp/PgDn: height • RMB: back")
         : heightPickArmed
         ? t("HINT_HEIGHT_PICK", "Click a prop to copy its height • RMB: cancel")
+        : anglePickArmed
+        ? t("HINT_ANGLE_PICK", "Click an object to turn the selection to its angle • RMB: cancel")
         : alignPickArmed
         ? t("HINT_ALIGN_PICK", "Click a reference prop: row through it, all rotated like it • RMB: cancel")
         : t("HINT_SELECT", "Click/box: select • Ctrl+click: pick overlapped • Alt+drag: move one • Alt+wheel: spin each • RMB drag: rotate");
@@ -523,10 +631,12 @@ const register = (moduleRegistry) => {
           t("HELP_SEC_PASTE", "Paste"),
           [
             [["Ctrl+C", "Ctrl+V"], t("HELP_PASTE_COPY", "Copy, then paste mode with a ghost preview")],
+            [["Ctrl+Shift+V"], t("HELP_PASTE_IN_PLACE", "Paste exactly where it was copied from")],
             [[kClick], t("HELP_PASTE_CLICK", "Stamp a copy, keep clicking to stamp more")],
-            [[kRmbDrag], t("HELP_PASTE_ROTATE", "Rotate, *hold Alt for 45° steps*")],
-            [[",", "."], t("HELP_ROTATE_KEYS", "Rotate steadily, *Shift for slow fine steps*")],
+            [[kRmbDrag], t("HELP_PASTE_ROTATE", "Rotate, *hold Alt to snap to the Rotate by angle*")],
+            [[";", "'"], t("HELP_ROTATE_KEYS", "Rotate steadily, *Ctrl for slow fine steps*")],
             [["PgUp", "PgDn", "End"], t("HELP_PASTE_HEIGHT", "Raise or lower the group, End resets")],
+            [["!Ctrl", "+", "PgUp", "PgDn"], t("HELP_HEIGHT_FINE", "Fine steps of 10 cm")],
             [[kRmb], t("HELP_PASTE_EXIT", "Quick click leaves paste mode")],
           ],
         ],
@@ -534,10 +644,12 @@ const register = (moduleRegistry) => {
           t("SEC_EDIT", "Edit"),
           [
             [[kDrag], t("HELP_EDIT_MOVE", "Move the selection, *Alt+drag moves one*")],
-            [[kRmbDrag], t("HELP_EDIT_ROTATE", "Rotate around the center, Alt snaps to 45°")],
-            [[",", "."], t("HELP_ROTATE_KEYS", "Rotate steadily, *Shift for slow fine steps*")],
+            [[kRmbDrag], t("HELP_EDIT_ROTATE", "Rotate around the center, Alt snaps to the Rotate by angle (45° when empty)")],
+            [[";", "'"], t("HELP_ROTATE_KEYS", "Rotate steadily, *Ctrl for slow fine steps*")],
             [["!Alt", "+", t("K_WHEEL", "Wheel")], t("HELP_EDIT_SPIN", "Spin each object in place")],
             [["PgUp", "PgDn", "End", "Home"], t("HELP_EDIT_HEIGHT", "Height, End to ground, Home to match another object")],
+            [["!Ctrl", "+", "PgUp", "PgDn"], t("HELP_HEIGHT_FINE", "Fine steps of 10 cm")],
+            [["Shift+Home"], t("HELP_EDIT_MATCH_ANGLE", "Turn the selection to another object's angle")],
             [["!Ctrl", "+", t("K_ARROWS", "Arrows")], t("HELP_EDIT_NUDGE", "Nudge")],
             [["Del", "Ctrl+Z", "Ctrl+Y"], t("HELP_EDIT_UNDO", "Delete, undo, redo")],
             [["Tab"], t("HELP_EDIT_RELOCATE", "Relocate a building")],
@@ -594,7 +706,9 @@ const register = (moduleRegistry) => {
           helpBtn,
           version ? h("div", { className: "copasteVersion" }, "v" + version) : null
         ),
-        helpOpen ? helpView : h(
+        notLoaded
+          ? h("div", { className: "copasteNotLoaded" }, t("NOT_LOADED", "Copaste did not load completely: the panel is here but the tool is not. Unsubscribe, start the game once, then subscribe again."))
+          : helpOpen ? helpView : h(
           React.Fragment,
           null,
         h(
@@ -606,7 +720,7 @@ const register = (moduleRegistry) => {
             stat(t("STAT_SELECTED", "Selected"), selected, false),
             h("div", { className: "copasteStatDivider" }),
             stat(
-              t("STAT_CLIPBOARD", "Clipboard"),
+              copiedAt ? t("COPIED", "Copied") : t("STAT_CLIPBOARD", "Clipboard"),
               clipboard,
               true,
               clipboard > 0
@@ -640,92 +754,41 @@ const register = (moduleRegistry) => {
                 )
               : null
           ),
-          selectedName
+          // Red sa imenom propa; desno dugme sužava okvir na taj tip
+          // (upaljeno dok filter važi, red tada ostaje i bez selekcije).
+          (selectedName || sameFilter)
             ? h(
                 "div",
                 { className: "copasteFilterRow copastePropRow" },
                 h("img", { src: "coui://copaste/prop.svg" }),
-                h("div", { className: "copasteFilterLabel" }, t("PROP_LABEL", "Prop")),
-                h("div", { className: "copasteFilterValue copastePropName" }, selectedName),
+                h("div", { className: "copasteFilterLabel" }, sameFilter ? t("FILTER_ONLY", "Only") : t("PROP_LABEL", "Prop")),
+                h("div", { className: "copasteFilterValue copastePropName" }, sameFilter || selectedName),
                 // Dugačka imena se seku na "..." — pun naziv u tooltip-u iznad reda.
-                selectedName.length > 20
-                  ? h("div", { className: "copasteNameTip" }, selectedName)
-                  : null
+                (sameFilter || selectedName).length > 20
+                  ? h("div", { className: "copasteNameTip" }, sameFilter || selectedName)
+                  : null,
+                withTooltip(
+                  t("FILTER_TIP", "Marquee prop filter: box select only picks this prop type. Click a prop to set it, click again to turn off (T)"),
+                  h(
+                    "button",
+                    { className: "copasteFilterBtn copasteFilterBtnMini" + (sameFilter ? " copasteFilterBtnOn" : ""), onClick: () => trigger("copaste", "actionSelectSame") },
+                    h("img", { src: "coui://copaste/filter.svg" })
+                  )
+                )
               )
             : null,
-          // Uvek vidljiv red: [ikonica + Filter] dugme pali/gasi tip-filter.
-          h(
-            "div",
-            { className: "copasteFilterRow" },
-            withTooltip(
-              t("FILTER_TIP", "Marquee prop filter: box select only picks this prop type. Click a prop to set it, click again to turn off (T)"),
-              h(
-                "button",
-                { className: "copasteFilterBtn", onClick: () => trigger("copaste", "actionSelectSame") },
-                h("img", { src: "coui://copaste/filter.svg" }),
-                h("span", null, t("FILTER", "Filter"))
-              )
-            ),
-            h(
-              "div",
-              { className: "copasteFilterValue copasteFilterValueClip" + (sameFilter ? "" : " copasteFilterValueOff") },
-              sameFilter || t("FILTER_OFF", "Off")
-            )
-          )
-        ),
-        h(
-          "div",
-          { key: "Selection", className: "copasteCard" },
-          h("div", { className: "copasteSectionTitle" }, t("SEC_SELECTION", "Selection")),
-          h(
-            "div",
-            { className: "copasteChipRow" },
-            chip(t("CHIP_PROPS", "Props"), 1, t("CHIP_PROPS_TIP", "Benches, lamps and other props"), "prop.svg"),
-            chip(t("CHIP_TREES", "Trees"), 2, t("CHIP_TREES_TIP", "Trees, bushes and other vegetation"), "tree.svg"),
-            chip(t("CHIP_DECALS", "Decals"), 4, t("CHIP_DECALS_TIP", "Road markings, stains and other decals"), "decal.svg")
-          ),
-          h(
-            "div",
-            { className: "copasteChipRow" },
-            chip(t("CHIP_SURFACES", "Surfaces"), 8, t("CHIP_SURFACES_TIP", "Painted surfaces"), "surface.svg"),
-            chip(t("CHIP_BUILDINGS", "Buildings"), 16, t("CHIP_BUILDINGS_TIP", "Service buildings, unique ones and grown homes"), "building.svg"),
-            chip(t("CHIP_FENCES", "Fences"), 32, t("CHIP_FENCES_TIP", "Fences and hedges drawn along a line"), "fence.svg")
-          ),
-          h(
-            "div",
-            { className: "copasteChipRow" },
-            chip(t("CHIP_NETWORKS", "Networks"), 64, t("CHIP_NETWORKS_TIP", "Road, path and track nodes and segments. Move, rotate, copy and delete; power lines and pipes stay untouched"), "network.svg")
-          ),
-          h(
-            "div",
-            { className: "copasteSubTitleRow" },
-            h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, t("SEC_BUILDING_ELEMENTS", "Building elements")),
-            withTooltip(
-              t("BUILDING_ELEMENTS_TIP", "When on, selection also reaches elements that belong to buildings, their props, trees, decals and lot surfaces, each following its filter above. Deleting a lot decoration surface also removes what it keeps spawning. When off, nothing building-owned can be selected, not even by click"),
-              h(
-                "button",
-                {
-                  className: "copasteSwitch" + (buildingProps ? " copasteSwitchOn" : ""),
-                  onClick: () => trigger("copaste", "setBuildingProps", !buildingProps),
-                },
-                buildingProps ? t("ON", "On") : t("OFF", "Off")
-              )
-            )
-          )
-        ),
-        selectionEntries.length > 0
-          ? h(
-              "div",
-              { className: "copasteCard" },
-              h(
+          // Spisak obeleženih tipova odmah ispod imena propa, u zaglavlju,
+          // odvojen istom linijom kao red sa imenom.
+          selectionEntries.length > 0
+            ? h(
                 "div",
-                { className: "copasteSubTitleRow", style: { margin: "0 2rem 5rem" } },
-                h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, t("SEC_SELECTED_PROPS", "Selected props")),
-                pager(selPageSafe, selPages, setSelPage)
-              ),
-              h(
-                "div",
-                null,
+                { className: "copasteSelBlock" },
+                h(
+                  "div",
+                  { className: "copasteSubTitleRow copasteSelTitleRow", style: { margin: "0 2rem 3rem" } },
+                  h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, t("SEC_SELECTED_PROPS", "Selected props")),
+                  pager(selPageSafe, selPages, setSelPage)
+                ),
                 selPageItems.map((entry, i) =>
                   h(
                     "div",
@@ -750,18 +813,49 @@ const register = (moduleRegistry) => {
                   )
                 )
               )
-            )
-          : null,
+            : null
+        ),
+        card(
+          t("SEC_SELECTION", "Selection"),
+          FOLD_SELECTION,
+          null,
+          h(
+            "div",
+            { className: "copasteChipRow" },
+            chip(t("CHIP_PROPS", "Props"), 1, t("CHIP_PROPS_TIP", "Benches, lamps and other props"), "prop.svg"),
+            chip(t("CHIP_TREES", "Trees"), 2, t("CHIP_TREES_TIP", "Trees, bushes and other vegetation"), "tree.svg"),
+            chip(t("CHIP_DECALS", "Decals"), 4, t("CHIP_DECALS_TIP", "Road markings, stains and other decals"), "decal.svg")
+          ),
+          h(
+            "div",
+            { className: "copasteChipRow" },
+            chip(t("CHIP_SURFACES", "Surfaces"), 8, t("CHIP_SURFACES_TIP", "Painted surfaces"), "surface.svg"),
+            chip(t("CHIP_BUILDINGS", "Buildings"), 16, t("CHIP_BUILDINGS_TIP", "Service buildings, unique ones and grown homes"), "building.svg"),
+            chip(t("CHIP_FENCES", "Fences"), 32, t("CHIP_FENCES_TIP", "Fences and hedges drawn along a line"), "fence.svg")
+          ),
+          h(
+            "div",
+            { className: "copasteChipRow" },
+            chip(t("CHIP_NETWORKS", "Networks"), 64, t("CHIP_NETWORKS_TIP", "Road, path and track nodes and segments. Move, rotate, copy and delete; power lines and pipes stay untouched"), "network.svg")
+          ),
+          switchRow(
+            t("SEC_BUILDING_ELEMENTS", "Building elements"),
+            buildingProps,
+            t("BUILDING_ELEMENTS_TIP", "When on, selection also reaches elements that belong to buildings, their props, trees, decals and lot surfaces, each following its filter above. Deleting a lot decoration surface also removes what it keeps spawning. When off, nothing building-owned can be selected, not even by click"),
+            () => trigger("copaste", "setBuildingProps", !buildingProps)
+          )
+        ),
         section(
           t("SEC_CLIPBOARD", "Clipboard"),
+          FOLD_CLIPBOARD,
           h(
             "div",
             { className: "copasteBtns" },
             actionBtn(t("COPY", "Copy"), t("COPY_TIP", "Copy selection (Ctrl+C)"), copyable > 0 && !pasteMode, () => trigger("copaste", "actionCopy"), false, "primary", "copy.svg"),
             actionBtn(t("PASTE", "Paste"), t("PASTE_TIP", "Paste mode on/off (Ctrl+V)"), clipboard > 0, () => trigger("copaste", "actionPaste"), pasteMode, undefined, "paste.svg"),
-            copyable > 0
-              ? actionBtn(t("SAVE", "Save"), t("SAVE_TIP", "Save selection as blueprint"), true, () => trigger("copaste", "saveBlueprint"), false, undefined, "save.svg")
-              : null
+            previewAfterCopy
+              ? null
+              : actionBtn(t("PASTE_IN_PLACE", "In place"), t("PASTE_IN_PLACE_TIP", "Put the copy exactly where it was copied from, then move it with Ctrl+arrows (Ctrl+Shift+V)"), clipboardHasSource, () => trigger("copaste", "actionPasteInPlace"), false, undefined, "pasteplace.svg")
           ),
           h("div", { className: "copasteSectionTitle copasteSubTitle" }, t("SEC_PASTE_LOOK", "Paste look")),
           withTooltip(
@@ -811,30 +905,34 @@ const register = (moduleRegistry) => {
               )
             )
           ),
-          // Road snap red samo dok je Buildings filter uključen — da ne buni
-          // kod čistog prop kopiranja (snap se ionako pali samo uz zgradu).
-
+          // Opcije lepljenja kao redovi sa prekidačem: trenutni paste posle
+          // Copy i oba hvatanja (svako vidljivo samo dok mu je filter uključen).
+          switchRow(
+            t("INSTANT_PASTE", "Instant paste"),
+            previewAfterCopy,
+            t("INSTANT_PASTE_TIP", "On: Copy puts the copy on the cursor at once, click to place it. Off: Copy only fills the clipboard and Paste shows the copy"),
+            () => trigger("copaste", "setPreviewAfterCopy", !previewAfterCopy)
+          ),
           (selectionFilters & 16)
-            ? h(
-                "div",
-                { className: "copasteSubTitleRow" },
-                h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, t("SEC_ROAD_SNAP", "Road snap")),
-                withTooltip(
-                  t("ROAD_SNAP_TIP", "Pasted buildings snap to the nearest road like normal plopping, and the whole group rotates to face it. While snapped, rotation follows the road"),
-                  h(
-                    "button",
-                    {
-                      className: "copasteSwitch" + (roadSnap ? " copasteSwitchOn" : ""),
-                      onClick: () => trigger("copaste", "setRoadSnap", !roadSnap),
-                    },
-                    roadSnap ? t("ON", "On") : t("OFF", "Off")
-                  )
-                )
+            ? switchRow(
+                t("SNAP_TO_ROADS", "Snap buildings to roads"),
+                roadSnap,
+                t("ROAD_SNAP_TIP", "Pasted buildings snap to the nearest road like normal plopping, and the whole group rotates to face it. While snapped, rotation follows the road"),
+                () => trigger("copaste", "setRoadSnap", !roadSnap)
+              )
+            : null,
+          (selectionFilters & 64)
+            ? switchRow(
+                t("SNAP_ROAD_ENDS_ROW", "Snap road ends"),
+                roadEndSnap,
+                t("SNAP_ROAD_ENDS_TIP", "A free end of the pasted road jumps onto a nearby existing junction or dead end and connects to it when placed"),
+                () => trigger("copaste", "setRoadEndSnap", !roadEndSnap)
               )
             : null
         ),
         section(
           t("SEC_EDIT", "Edit"),
+          FOLD_EDIT,
           h(
             "div",
             { className: "copasteBtns" },
@@ -857,19 +955,21 @@ const register = (moduleRegistry) => {
           )
         ),
         section(
-          t("SEC_ALIGN", "Align"),
+          t("SEC_ALIGN_TO_OBJECT", "Align to object"),
+          FOLD_ALIGN,
           h(
             "div",
-            { className: "copasteBtns" },
+            { className: "copasteBtns copasteBtnsSmall" },
             actionBtn(t("GROUND", "Ground"), t("GROUND_TIP", "Snap selection to terrain (End)"), heightCount > 0 || pasteMode, () => trigger("copaste", "actionSnapGround"), false, undefined, "ground.svg"),
-            actionBtn(t("MATCHH", "Match H"), t("MATCHH_TIP", "Pick height from a prop (Home)"), heightCount > 0 && !pasteMode, () => trigger("copaste", "actionMatchHeight"), heightPickArmed, undefined, "matchh.svg")
+            actionBtn(t("MATCHH", "Height"), t("MATCHH_TIP", "Pick an object, the whole selection takes its height (Home)"), heightCount > 0 && !pasteMode, () => trigger("copaste", "actionMatchHeight"), heightPickArmed, undefined, "matchh.svg"),
+            actionBtn(t("MATCHA", "Rotation"), t("MATCHA_TIP", "Pick an object, every selected object turns to its angle (Shift+Home)"), selected > 0 && !pasteMode, () => trigger("copaste", "actionMatchAngle"), anglePickArmed, undefined, "matcha.svg")
           ),
           h(
             "div",
             { className: "copasteSubTitleRow" },
             h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, t("SEC_ROTATE_BY", "Rotate by")),
             withTooltip(
-              t("ROTATE_BY_TIP", "Angle in degrees for the rotate buttons (empty = 45°). The rotate keys from Options turn steadily while held, the fine ones slowly"),
+              t("ROTATE_BY_TIP", "Angle in degrees for the rotate buttons and for ALT + right drag snapping (empty = 45°). The rotate keys from Options turn steadily while held, the fine ones slowly"),
               h(
                 "div",
                 { className: "copasteStepper" },
@@ -882,7 +982,7 @@ const register = (moduleRegistry) => {
                   className: "copasteStepperInput",
                   value: rotAngle,
                   placeholder: "45°",
-                  onChange: (e) => setRotAngle(e.target.value),
+                  onChange: (e) => setRotAngle(numericOnly(e.target.value)),
                   onFocus: () => trigger("copaste", "setTyping", true),
                   onKeyDown: (e) => {
                     if (e.key === "Enter" && e.target && e.target.blur) {
@@ -904,8 +1004,8 @@ const register = (moduleRegistry) => {
             { className: "copasteBtns" },
             actionBtn("rotl.svg", t("ROTL_TIP", "Rotate left by the angle above (45° if empty)"), selected > 0 || pasteMode, () => trigger("copaste", "actionRotate", -rotAngleValue()), false),
             actionBtn("rotr.svg", t("ROTR_TIP", "Rotate right by the angle above (45° if empty)"), selected > 0 || pasteMode, () => trigger("copaste", "actionRotate", rotAngleValue()), false),
-            actionBtn("up.svg", t("RAISE_TIP", "Raise 0.5 m (PgUp)"), heightCount > 0 || pasteMode, () => trigger("copaste", "actionHeight", 1), false),
-            actionBtn("down.svg", t("LOWER_TIP", "Lower 0.5 m (PgDn)"), heightCount > 0 || pasteMode, () => trigger("copaste", "actionHeight", -1), false)
+            actionBtn("up.svg", t("RAISE_TIP", "Raise 0.5 m (PgUp), Ctrl for 10 cm"), heightCount > 0 || pasteMode, (e) => trigger("copaste", e && e.ctrlKey ? "actionHeightFine" : "actionHeight", 1), false),
+            actionBtn("down.svg", t("LOWER_TIP", "Lower 0.5 m (PgDn), Ctrl for 10 cm"), heightCount > 0 || pasteMode, (e) => trigger("copaste", e && e.ctrlKey ? "actionHeightFine" : "actionHeight", -1), false)
           ),
           h(
             "div",
@@ -929,7 +1029,7 @@ const register = (moduleRegistry) => {
                   className: "copasteStepperInput",
                   value: gapDisplay,
                   placeholder: t("GAP_AUTO", "auto"),
-                  onChange: (e) => setAlignGap(e.target.value),
+                  onChange: (e) => setAlignGap(numericOnly(e.target.value)),
                   onFocus: () => {
                     setGapFocused(true);
                     setAlignGap(gapDisplay);
@@ -995,14 +1095,14 @@ const register = (moduleRegistry) => {
             )
           )
         ),
-        h(
-          "div",
-          { key: "Blueprints", className: "copasteCard" },
+        card(
+          t("SEC_BLUEPRINTS", "Blueprints"),
+          FOLD_BLUEPRINTS,
+          pager(bpPageSafe, bpPages, setBpPage),
           h(
             "div",
-            { className: "copasteSubTitleRow", style: { margin: "0 2rem 5rem" } },
-            h("div", { className: "copasteSectionTitle copasteSubTitleFlat" }, t("SEC_BLUEPRINTS", "Blueprints")),
-            pager(bpPageSafe, bpPages, setBpPage)
+            { className: "copasteBtns", style: { margin: "0 0 6rem" } },
+            actionBtn(t("SAVE", "Save"), t("SAVE_TIP", "Save selection as blueprint"), copyable > 0 && !pasteMode, () => trigger("copaste", "saveBlueprint"), false, undefined, "save.svg")
           ),
           blueprints.length === 0
             ? h("div", { className: "copasteEmpty" }, t("NO_BLUEPRINTS", "No saved blueprints"))

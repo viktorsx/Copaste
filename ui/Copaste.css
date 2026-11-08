@@ -20,6 +20,8 @@
 .copasteStatDivider{width:1rem;background:rgba(255,255,255,0.08);margin:0 3rem}
 .copasteFilterRow{display:flex;align-items:center;padding:5rem 10rem;border-top:1rem solid rgba(255,255,255,0.07)}
 .copasteFilterRow img{width:10rem;height:10rem}
+.copasteFilterRowCard{border-top:none;padding:0 2rem 6rem}
+.copasteSubTitleRow .copasteSectionTitle{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6rem}
 .copasteFilterLabel{font-size:0.846em;color:rgba(255,255,255,0.5);margin-left:5rem}
 .copasteFilterValue{font-size:0.846em;font-weight:600;color:#8fe6b4;margin-left:5rem}
 .copastePropName{color:rgba(255,255,255,0.85);flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -31,6 +33,9 @@
 .copasteFilterBtn img{width:10rem;height:10rem}
 .copasteFilterBtn span{font-size:0.846em;color:#e6e9f0;margin-left:4rem}
 .copasteFilterBtn + .copasteFilterValue{margin-left:6rem}
+.copasteFilterBtnMini{margin-left:auto;padding:0 4rem;height:16rem}
+.copasteFilterBtnOn{border-color:rgba(111,211,154,0.6) !important;background:rgba(111,211,154,0.16) !important}
+.copasteFilterBtnOn img{opacity:1}
 .copasteFilterValueClip{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .copasteFilterValueOff{color:rgba(255,255,255,0.35);font-weight:normal}
 .copasteChipRow{display:flex;margin:0 -2rem}
@@ -44,6 +49,8 @@
 .copasteSwitchOn{border-color:rgba(111,211,154,0.4);background-color:rgba(111,211,154,0.09);color:#8fe6b4}
 
 .copasteBtns{display:flex;margin:0 -2rem}
+.copasteBtnsSmall .copasteBtn{font-size:0.82em;padding:0 4rem}
+.copasteBtnsSmall .copasteBtnIcon{margin-right:3rem}
 .copasteBtn{height:27rem;padding:0 6rem;margin:2rem;border-radius:6rem;font-size:0.923em;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:1 1 0;background:linear-gradient(180deg,rgba(255,255,255,0.10),rgba(255,255,255,0.03));border:1rem solid rgba(255,255,255,0.13);color:#e6e9f0;transition:all .12s}
 .copasteBtn:hover{border-color:rgba(111,211,154,0.5)}
 .copasteBtn img{width:14rem;height:14rem}
@@ -62,9 +69,19 @@
 
 .copasteSubTitle{margin:8rem 2rem 5rem}
 .copasteSubTitleRow{display:flex;align-items:center;justify-content:space-between;margin:8rem 2rem 5rem}
+.copasteSelBlock{border-top:1rem solid rgba(255,255,255,0.07);padding:5rem 6rem 3rem}
+.copasteCardHead{display:flex;align-items:center;margin:0 2rem 5rem;cursor:pointer}
+.copasteCardHead .copasteSectionTitle{margin:0;flex:1 1 0}
+.copasteCardHead:hover .copasteSectionTitle{color:rgba(255,255,255,0.8)}
+.copasteCardHeadRight{display:flex;align-items:center;margin-right:6rem;cursor:default}
+.copasteFoldDot{width:6rem;height:6rem;border-radius:50%;margin-right:6rem;flex:0 0 auto;background-color:rgba(255,255,255,0.22);transition:all .15s}
+.copasteFoldDotOn{background-color:#6fd39a;box-shadow:0 0 6rem rgba(111,211,154,0.75)}
+.copasteFoldIcon{width:8rem;height:8rem;opacity:0.4;transition:transform .12s}
+.copasteFoldIconOpen{transform:rotate(90deg)}
+.copasteCardFolded .copasteCardHead{margin-bottom:0}
 .copasteSubTitleFlat{margin:0}
-.copasteBtnIcon{width:12rem;height:12rem;margin-right:4rem;flex:0 0 auto}
-.copasteBtn .copasteBtnIcon{width:12rem;height:12rem}
+.copasteBtnIcon{width:14rem;height:14rem;margin-right:5rem;flex:0 0 auto;opacity:0.95}
+.copasteBtn .copasteBtnIcon{width:14rem;height:14rem}
 .copasteStepper{display:flex;align-items:center;height:20rem;border-radius:6rem;border:1rem solid rgba(255,255,255,0.13);background:rgba(0,0,0,0.35);overflow:hidden}
 .copasteStepperBtn{width:16rem;height:20rem;display:flex;align-items:center;justify-content:center;border:none;background:transparent;cursor:pointer;transition:background-color .12s}
 .copasteStepperBtn img{width:9rem;height:9rem;opacity:0.7}
@@ -149,6 +166,7 @@
 .copasteThemeVanilla .copasteBtnDisabled{background:var(--panelColorDark) !important;border-color:transparent !important;color:var(--normalTextColorLocked) !important}
 .copasteThemeVanilla .copasteStatDivider{background:var(--menuControlBorder)}
 .copasteThemeVanilla .copasteFilterRow{border-top-color:var(--menuControlBorder)}
+.copasteThemeVanilla .copasteSelBlock{border-top-color:var(--menuControlBorder)}
 .copasteThemeVanilla .copastePropName{color:var(--normalTextColor)}
 .copasteThemeVanilla .copasteInput{background:var(--panelColorDark);border-color:var(--menuControlBorder);color:var(--normalTextColor)}
 .copasteThemeVanilla .copasteHint{color:var(--textColorDim)}
@@ -194,3 +212,11 @@
 .copasteUndergroundBtn:hover{opacity:1}
 .copasteUndergroundBtn img,.copasteUndergroundBtn .icon{width:16rem;height:16rem}
 .copasteUndergroundBtnOn{opacity:1;background:var(--accentColorNormal);border-color:var(--accentColorLight)}
+
+/* Samopregled: panel se vidi, DLL nije učitan. */
+.copasteNotLoaded {
+  padding: 14rem 16rem 18rem 16rem;
+  color: #ffd36a;
+  font-size: 13rem;
+  line-height: 1.4;
+}

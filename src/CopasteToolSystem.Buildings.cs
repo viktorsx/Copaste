@@ -55,7 +55,7 @@ namespace Copaste
             quaternion rotation = quaternion.RotateY(yawDelta);
             transform.m_Position = pivot + math.mul(rotation, transform.m_Position - pivot) + delta;
             transform.m_Rotation = math.normalize(math.mul(rotation, transform.m_Rotation));
-            EntityManager.SetComponentData(building, transform);
+            WriteTransform(building, transform);
             EntityManager.AddComponent<BatchesUpdated>(building);
             if (fullUpdate)
             {
@@ -198,7 +198,7 @@ namespace Copaste
             {
                 transform.m_Position = pivot + math.mul(rotation, transform.m_Position - pivot) + delta;
                 transform.m_Rotation = math.normalize(math.mul(rotation, transform.m_Rotation));
-                EntityManager.SetComponentData(part, transform);
+                WriteTransform(part, transform);
                 EntityManager.AddComponent<BatchesUpdated>(part);
             }
 
@@ -469,6 +469,35 @@ namespace Copaste
         private const float kRoadSnapRadius = 30f;
 
         private Game.Net.SearchSystem m_NetSearchSystem;
+        private CopasteConstructionSystem m_ConstructionKick;
+
+        // Nalepljene zgrade koje su još u izgradnji: zahtev sistemu koji na
+        // pauzi pozove igrino dovršavanje (vidi CopasteConstructionSystem).
+        private void RequestPastedConstruction(List<PastedRecord> records)
+        {
+            int pending = 0;
+            foreach (PastedRecord record in records)
+            {
+                if (record.m_Resolved != Entity.Null &&
+                    IsBuilding(record.m_Resolved) &&
+                    EntityManager.HasComponent<Game.Objects.UnderConstruction>(record.m_Resolved))
+                {
+                    pending++;
+                }
+            }
+
+            if (pending == 0)
+            {
+                return;
+            }
+
+            if (m_ConstructionKick == null)
+            {
+                m_ConstructionKick = World.GetOrCreateSystemManaged<CopasteConstructionSystem>();
+            }
+
+            m_ConstructionKick.Request(pending);
+        }
         private int m_SnapAnchorIndex = -1;
         private bool m_SnapEngaged;
         private bool m_SnapHasResult;
@@ -712,6 +741,7 @@ namespace Copaste
             m_SnapEdge = Entity.Null;
             m_RelocateSnapLogged = false;
             m_Mode = Mode.Relocate;
+            Dev($"relocate mode on: {E(m_RelocateEntity)}");
         }
 
         private void CancelRelocate()
@@ -1160,7 +1190,9 @@ namespace Copaste
         // - daleko od zgrade, a nije u snimku rasporeda → siroče od pomeranja, briši.
         private void SweepBuildingSubElements(Entity building)
         {
-            if (!EntityManager.Exists(building))
+            // Bez zapisa u registru nema šta da se nađe, a prolaz ide kroz sve
+            // vlasničke objekte na mapi.
+            if (!EntityManager.Exists(building) || !m_DeletedSubProps.ContainsKey(building))
             {
                 return;
             }

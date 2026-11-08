@@ -82,6 +82,8 @@ namespace Copaste
 
             updateSystem.UpdateAt<CopasteToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<CopasteUISystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<CopasteConstructionSystem>(SystemUpdatePhase.PostSimulation);
+            updateSystem.UpdateAt<CopastePreviewFixSystem>(SystemUpdatePhase.Modification5);
         }
 
         // Aktivni override izvor — da se pri promeni ukloni pre novog.

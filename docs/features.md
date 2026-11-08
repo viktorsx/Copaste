@@ -27,12 +27,15 @@ code works, see the rest of [docs/](README.md).
   following its filter chip. When off, nothing building-owned can be selected,
   not even by click. Vehicles, citizens and the structural parts of roads
   (bridge supports, pylons) are never selectable.
-- **Type filter (T)**: press T on a hovered or selected object to lock the
-  marquee to that exact prefab type; clicking another object switches the
-  filter to its type, pressing T again clears it. Works for trees and
-  surfaces too.
-- **Selected props list**: selections of up to 50 objects get a paged list in
-  the panel showing every object by name. Hovering a row rings that object in
+- **Type filter (T or the funnel button)**: press T on a hovered or selected
+  object, or click the small funnel at the right end of the prop name row in
+  the panel header, to lock the marquee to that exact prefab type; clicking
+  another object switches the filter to its type, pressing T (or the funnel)
+  again clears it. The funnel is lit while the filter is on and the name row
+  then reads "Only: <type>". Works for trees and surfaces too.
+- **Selected props list**: selections of 2 to 50 objects get a paged list in
+  the panel header, under the prop name row, showing every object by name.
+  Hovering a row rings that object in
   the world; clicking a row keeps only it selected. Long names trim with an
   ellipsis and show in full on hover.
 - Selection is capped at 1000 objects to keep the game responsive.
@@ -40,10 +43,27 @@ code works, see the rest of [docs/](README.md).
 ## Clipboard and paste
 
 - **Copy (Ctrl+C)** stores the selection with relative positions, rotations,
-  heights above terrain, color variations and custom colors.
+  heights above terrain, color variations and custom colors. The selection
+  flashes for a moment, the game's select sound plays, and the
+  Clipboard counter in the panel reads "Copied" for two seconds.
 - **Paste (Ctrl+V)** enters paste mode: the group follows the mouse as a ghost
   preview showing real colors. Click stamps a copy; keep clicking to stamp
   more. A quick right-click steps back out.
+- **Instant paste**: with "Paste right after Copy" on (Options, General,
+  Behavior, or the Instant paste switch at the end of the Clipboard card;
+  off by default), Copy puts the copy on the cursor at once and a click
+  places it, with no separate Paste step.
+- **Paste in place (Ctrl+Shift+V or the In place button)**: the copy appears
+  exactly where it was copied from and does not follow the mouse. Ctrl+arrows
+  move it, a left click places it and returns to selection, a right click
+  cancels. The button is shown while Instant paste is off and is enabled
+  when the clipboard was copied from the map rather than loaded from a
+  blueprint.
+- **Raised props keep their look**: a prop that was lifted into the air is
+  copied with its elevation flags and stack range, so the copy looks the same
+  in the preview, after placing, through undo and redo, and in blueprints.
+  The ghost preview shows the source look (color variation, custom colors,
+  elevation, stack) in the same frame it appears, also while the mouse moves.
 - **Paste look**: with "Original" (default), pasted props keep the source's
   color variation and any custom color from the game's Customization tab - a
   blue bench stays blue. With "Random", the game rolls new variations per
@@ -54,9 +74,17 @@ code works, see the rest of [docs/](README.md).
   With "Keep shape", the group is pasted rigid, exactly as copied, which is
   what a walkway or an overpass built from props needs. Fences follow the
   same switch; roads are always rigid.
-- **Road snap**: with the toggle on, a pasted building glides along the
+- **Snap buildings to roads**: with the switch on (end of the Clipboard card,
+  visible while the Buildings chip is on), a pasted building glides along the
   nearest road and faces it exactly like hand plopping; the rest of the group
   follows. Turn it off for free placement.
+- **Snap road ends**: with the switch on (end of the Clipboard card, visible
+  while the Networks chip is on, on by default), a free end of a pasted road
+  jumps onto a nearby existing junction or dead end and the stamp connects it
+  to that node. The range is half the width of each road plus 8 m, the same
+  rule the game's road tool uses; a circle marks the target node in the
+  preview. The pasted road keeps the direction it was copied with, so a
+  one-way road joined against the flow shows the game's usual dead-end icons.
 - **Placement errors ignored while pasting**: overlaps and collisions are
   ignored while pasting (toggleable in Options). When the Anarchy mod is
   installed, pasted props are also protected from being hidden by the game.
@@ -75,10 +103,13 @@ Available since 1.1.0, behind the Buildings filter chip.
   cursor with live road snapping, exactly like plopping a new one. Click
   places it, Tab, right-click or Escape cancels and puts it back.
 - **Height tools** work on buildings: PgUp/PgDn move the whole lot, End drops
-  it to the surrounding terrain, Match H levels it with a reference object.
+  it to the surrounding terrain, Align height levels it with a reference
+  object, Align rotation turns a movable building to a reference object's
+  angle.
 - **Copy and paste** whole groups of buildings. Pasted buildings finish
-  construction instantly and come complete with sidewalks, driveways and
-  attached props. With Paste look "Original", the copy's lot surfaces are
+  construction at once, even while the game is paused, and come complete
+  with sidewalks, driveways, road connection and attached props, so they can
+  be moved right away. With Paste look "Original", the copy's lot surfaces are
   exact copies of the source's - same paths, same front walkway, and surfaces
   you deleted on the original stay deleted on the copy.
 - **Delete** works like the game's bulldozer, with undo: the building is
@@ -112,7 +143,9 @@ Available since 1.1.0, behind the Buildings filter chip.
   it with box select; the selection shows as a line along the curve.
 - Fences move, nudge and rotate with the group and follow the terrain;
   chained fences stay connected - moving one link stretches its neighbor so
-  the joint never opens.
+  the joint never opens. Dragging the fence body moves the whole fence;
+  bending goes through the blue circle at the middle of its curve (see Curve
+  bending).
 - Copy/paste works with the usual ghost preview, keeps the fence's look, and
   blueprints store fences alongside everything else.
 - Delete removes the fence (shared chain joints survive while another link
@@ -139,9 +172,14 @@ Available since 1.1.0, behind the Buildings filter chip.
   game's ghost preview, pasted pieces weld into a network, form
   intersections with existing roads and get their junction state rebuilt,
   and blueprints store road segments and junctions too.
+- **Grab zones on a single segment**: with exactly one segment selected,
+  pressing within 2.5 m of its centre line bends the curve, pressing
+  anywhere else across the carriageway moves the whole segment with both of
+  its nodes. The centre line is drawn thicker while the segment is alone in
+  the selection and hidden while a handle is dragged.
 - Height tools: PgUp/PgDn raise and lower selected nodes and segments
   (half-attached roads become ramps), End means "elevation zero" and drops
-  them exactly by their lift, Match H levels them with a clicked prop,
+  them exactly by their lift, Align height levels them with a clicked prop,
   node, segment or fence.
 - **Delete** removes selected segments the way the bulldozer would; a
   selected node takes its connecting roads with it, and nodes left
@@ -180,12 +218,21 @@ Available since 1.1.0, behind the Buildings filter chip.
   it one-to-one and reshapes that half of the curve; dragging an end moves
   the whole curve shape-locked (a fence end also re-links its chained
   neighbor, a road end keeps its junction updated live).
-- **Grab the curve itself**: press anywhere along the selected segment's
-  body (within about six meters of its axis) and pull - the curve bends
-  right under the cursor, and the movement is shared between both control
-  points in proportion to their influence at that point, so the shape
-  follows smoothly instead of whipping. The same two-step rule applies: the
-  first click only marks the point (drawn green), the second press drags.
+- **Grab the curve itself (roads)**: press along the selected segment's
+  centre line (within 2.5 m of its axis) and pull - the curve bends right
+  under the cursor, and the movement is shared between both control points
+  in proportion to their influence at that point, so the shape follows
+  smoothly instead of whipping. The same two-step rule applies: the first
+  click only marks the point (drawn green), the second press drags. A press
+  farther out, anywhere across the carriageway, moves the whole segment
+  instead.
+- **Fence middle circle**: a selected fence shows a blue circle at the
+  middle of its curve. Clicking it arms the green bend point (the blue
+  circle hides); while the point is armed, dragging anywhere on the fence
+  bends it. Clicking the green point again without moving disarms it, and
+  without the point, dragging the fence body moves the whole fence.
+- A handle drag records its undo step on the first real mouse movement, so
+  a plain click on a handle or a point leaves no empty undo step.
 - While dragging a middle handle, an amber guide on the chord aligns just
   that handle, and a violet circle at the chord's center straightens the
   whole segment - as a preview: leave the circle without releasing and the
@@ -201,19 +248,28 @@ Available since 1.1.0, behind the Buildings filter chip.
   mouse, layout and heights preserved.
 - **Group rotation**: hold the right mouse button and drag to rotate the
   selection (or the paste preview) around its center; hold **Alt** while
-  dragging to snap to 45 degree steps. The **, and .** keys turn it
-  steadily while held (60 degrees per second), **Shift + , / .** slowly
-  (10 degrees per second) for exact placement. The panel's left and right
-  buttons rotate by the angle typed in the **Rotate by** field (45 degrees
-  when empty), so any angle can be applied exactly.
+  dragging to snap to the angle typed in the **Rotate by** field (45 degrees
+  when the field is empty). The **; and '** keys turn it steadily while held
+  (60 degrees per second), **Ctrl + ; / '** slowly (10 degrees per second)
+  for exact placement. The panel's left and right buttons rotate by the
+  Rotate by angle too, so any angle can be applied exactly.
+- **Align rotation (Shift+Home or the Rotation button)**: click a reference
+  object and every selected prop or movable building turns in place to its
+  angle, as one undo step. The button needs props or movable buildings in
+  the selection.
 - **Alt + drag**: pulls a single object out of the selection and moves only
   it - the rest stays put. Handy for nudging one prop of a group into place.
 - **Alt + mouse wheel**: spins every selected object around its own axis, 15
   degrees per notch - great after a Line align to vary the facing.
-- **Height**: PgUp/PgDn raise and lower the selection (hold for continuous),
-  End drops it back to the terrain, Home arms height picking - the next
-  object you click sets the height for the whole selection.
+- **Height**: PgUp/PgDn raise and lower the selection by 0.5 m (hold for
+  continuous), Ctrl+PgUp/PgDn by 10 cm (held, a slow glide at 0.5 m per
+  second); Ctrl+click on the panel's raise and lower buttons takes the same
+  10 cm step. End drops the selection back to the terrain, Home arms height
+  picking - the next object you click sets the height for the whole
+  selection.
 - **Nudge**: Ctrl+arrows fine-position the selection relative to the camera.
+  Ctrl is the precision modifier everywhere in the tool; Shift is not used
+  for fine steps.
 - **Undo (Ctrl+Z)**: reverts the last action - move, rotate, align, height,
   nudge, delete, paste or relocate - up to 32 steps. Deleted trees come back
   with their growth stage and colors.
@@ -247,11 +303,25 @@ rebindable in Options.
 
 - A top-left toolbar button toggles the tool; the panel is draggable by its
   header and remembers its position between sessions.
-- Cards: counters and name row (plus the Underground button while the
-  Networks chip is on), Selection filters, Selected props list, Clipboard
-  with Paste look and Road snap, Edit (Undo, Redo, Relocate, Delete),
-  Align with the gap stepper, and Blueprints. The how-to hint lives in
-  the logo's tooltip - hover the Copaste logo in the header.
+- The header is always visible: the Selected and Clipboard counters (the
+  latter reads "Copied" for two seconds after a Copy), Clear, the
+  Underground button while the Networks chip is on, the selected prop's name
+  row with a small funnel button at its right end that toggles the type
+  filter (lit while the filter is on; the row then reads "Only: <type>" and
+  stays even with nothing selected), and under that the Selected props list
+  for selections of 2 to 50 objects. The how-to hint lives in the logo's
+  tooltip - hover the Copaste logo in the header.
+- Cards: Selection (filter chips and the Building elements switch),
+  Clipboard (Copy, Paste, In place, Paste look, Paste height, Instant paste,
+  Snap buildings to roads, Snap road ends), Edit (Undo, Redo, Relocate,
+  Delete), Align to object (Ground, Height, Rotation, Rotate by with the
+  rotate, raise and lower buttons, the Align props row with its gap stepper)
+  and Blueprints (Save and the list). Every card folds and unfolds by
+  clicking its title; a small dot before the title glows green while the
+  card is open and is grey when folded, and the fold state is remembered
+  between sessions.
+- If the mod's code did not load, the panel shows a notice after four
+  seconds instead of staying silent.
 - The **?** button in the header swaps the panel body for a list of every
   gesture and key the tool understands, grouped into Selection, Paste,
   Edit, Roads & fences and Panel. Click it again to get the tool back; the
@@ -264,7 +334,11 @@ rebindable in Options.
 ## Input and languages
 
 - **Every hotkey is rebindable** in Options → Copaste → Key bindings,
-  grouped by purpose (Tool, Clipboard, Editing, Nudge, Align).
+  grouped by purpose (Tool, Clipboard, Editing, Nudge, Align). The list
+  includes Raise fine / Lower fine (Ctrl+PgUp / Ctrl+PgDn), Rotate left fine
+  / right fine (Ctrl+; / Ctrl+'), Align rotation (Shift+Home) and Paste in
+  place (Ctrl+Shift+V). Rotate keys default to ; and ' because the game uses
+  . for photo mode; keys already rebound in Options stay.
 - Both the Options screen and the in-game panel are localized in **English,
   German, French, Serbian, Simplified Chinese, Japanese and Russian** - by
   default the mod follows the game language and falls back to English, and

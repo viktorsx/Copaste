@@ -836,16 +836,36 @@ namespace Copaste
 
             if (Mod.Settings.AnarchyPaste)
             {
-                if (EntityManager.HasComponent<Overridden>(lane))
+                // Igra Overridden daje vidljivim pod-trakama, ne kontejneru:
+                // zaštita ide na njih. Popis pre izmena, jer AddComponent
+                // menja strukturu.
+                List<Entity> protectTargets = new List<Entity>();
+                if (EntityManager.TryGetBuffer(lane, true, out DynamicBuffer<Game.Net.SubLane> subLanes))
                 {
-                    EntityManager.RemoveComponent<Overridden>(lane);
-                    EntityManager.AddComponent<Updated>(lane);
-                    EntityManager.AddComponent<BatchesUpdated>(lane);
+                    for (int i = 0; i < subLanes.Length; i++)
+                    {
+                        protectTargets.Add(subLanes[i].m_SubLane);
+                    }
                 }
 
-                if (m_HasPreventOverride && !EntityManager.HasComponent(lane, m_PreventOverrideType))
+                foreach (Entity target in protectTargets)
                 {
-                    EntityManager.AddComponent(lane, m_PreventOverrideType);
+                    if (!EntityManager.Exists(target))
+                    {
+                        continue;
+                    }
+
+                    if (EntityManager.HasComponent<Overridden>(target))
+                    {
+                        EntityManager.RemoveComponent<Overridden>(target);
+                        EntityManager.AddComponent<Updated>(target);
+                        EntityManager.AddComponent<BatchesUpdated>(target);
+                    }
+
+                    if (m_HasPreventOverride && !EntityManager.HasComponent(target, m_PreventOverrideType))
+                    {
+                        EntityManager.AddComponent(target, m_PreventOverrideType);
+                    }
                 }
             }
 
