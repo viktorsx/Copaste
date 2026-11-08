@@ -1,8 +1,6 @@
 <p align="center">
- <picture>
- <source media="(prefers-color-scheme: dark)" srcset="docs/images/copaste-logo-white.svg">
- <img src="docs/images/copaste-logo-black.svg" alt="Copaste" width="440">
- </picture>
+ <img src="docs/images/copaste-logo-black.svg#gh-light-mode-only" alt="Copaste" width="440">
+ <img src="docs/images/copaste-logo-white.svg#gh-dark-mode-only" alt="Copaste" width="440">
 </p>
 
 <p align="center">
