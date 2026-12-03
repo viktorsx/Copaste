@@ -35,7 +35,7 @@ For what the features do in depth, see [features.md](features.md).
 | **Ctrl+Shift+V** | Paste in place | The copy appears exactly where it was copied from and does not follow the mouse; Ctrl+arrows move it, left click places it and returns to selection, right click cancels. Works only with a clipboard copied from the map, not one loaded from a blueprint |
 | **Ctrl+Z** | Undo | Reverts the last action (move, rotate, align, height, nudge, delete, paste, relocate), up to 32 steps |
 | **Ctrl+Y** | Redo | Re-applies the last undone action, deletes and pastes included |
-| **Tab** | Relocate | The selected building follows the cursor and snaps to the road; click places it, Tab, right click or Escape puts it back (needs exactly one finished building selected) |
+| **Tab** | Relocate | The selected buildings follow the cursor as one group and the first one snaps to the road; click places them, Tab, right click or Escape puts them back (needs only finished, movable buildings in the selection) |
 | **Del** | Delete | Removes the whole selection at once, undo brings everything back. Refused above 500 objects (error sound) - a removal that large in one frame can crash the game; delete in parts |
 | **PgUp / PgDn** | Raise / Lower | Moves the selection (or the paste preview) up and down, 0.5 m per tap; hold for continuous movement |
 | **Ctrl+PgUp / Ctrl+PgDn** | Raise / Lower (fine) | The same in 10 cm steps; held, it glides slowly (0.5 m per second) |
@@ -43,7 +43,7 @@ For what the features do in depth, see [features.md](features.md).
 | **Ctrl+; / Ctrl+'** | Rotate left / right (fine) | The same, slowly: 10 degrees per second, for exact placement |
 | **End** | Align ground | Drops the selection back onto the terrain; in paste mode it resets the height offset |
 | **Home** | Align height | Arms height picking: the next object you click sets the height for the whole selection |
-| **Shift+Home** | Align rotation | Arms rotation picking: the next object you click lends its angle, and every selected prop or movable building turns in place to match it. One undo step. Needs props or movable buildings in the selection |
+| **Shift+Home** | Align rotation | Arms rotation picking: the next object, road or fence you click lends its angle, and every selected prop or movable building turns in place to match it. One undo step. Needs props or movable buildings in the selection |
 | **T** | Type filter | Locks the marquee to the prefab type of the hovered or selected object; press again to clear |
 | **Ctrl + arrow keys** | Nudge | Fine-positions the selection in small steps, relative to the camera. Ctrl is the precision modifier throughout: Ctrl+PgUp/PgDn, Ctrl+rotate keys and Ctrl+click on the panel's raise/lower buttons all take the fine step |
 | **[ and ]** | Align gap | While an align button is lit, shrinks or grows the gap of the last align live |

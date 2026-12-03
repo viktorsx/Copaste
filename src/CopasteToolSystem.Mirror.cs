@@ -129,7 +129,7 @@ namespace Copaste
                 return true;
             }
 
-            if (TryPickNetAt(hitPosition, out Entity node, out Entity edge))
+            if (TryPickNetAt(hitPosition, out Entity node, out Entity edge, respectChips: false))
             {
                 if (edge != Entity.Null && EntityManager.TryGetComponent(edge, out Game.Net.Curve curve))
                 {

@@ -82,6 +82,10 @@ namespace Copaste
             // izvor, pa nosi iste zastavice.
             public bool m_HasElevation;
             public Game.Objects.ElevationFlags m_ElevationFlags;
+
+            // Broj varijacije boje izvora (MeshColorVariation, od 1.7).
+            // 0 = igra bira po seed-u, kao i bez komponente.
+            public byte m_ColorVariation;
         }
 
         // Ručno farbana površina (Surface area) u clipboardu: prefab + poligon
@@ -90,6 +94,10 @@ namespace Copaste
         {
             public Entity m_Prefab;
             public float2[] m_NodeOffsets;
+
+            // Sloj površine izvora (ispod ili iznad placa, od 1.7). None je
+            // stari srednji sloj i ostaje None.
+            public Game.Areas.SurfaceLayer m_Layer;
         }
 
         private readonly List<AreaClipboardItem> m_ClipboardAreas = new List<AreaClipboardItem>();
@@ -306,6 +314,7 @@ namespace Copaste
             public Game.Rendering.ColorSet m_CustomColor;
             public bool m_HasStack;
             public Game.Objects.Stack m_Stack;
+            public byte m_ColorVariation;
 
             // Zgrade: potpisi površina u trenutku snimanja — rekreacija posle
             // construction-a briše višak, pa vraćena/redo zgrada nasleđuje
@@ -495,6 +504,10 @@ namespace Copaste
             public bool m_HasElevation;
             public Game.Objects.ElevationFlags m_ElevationFlags;
 
+            // Boja vanila ograde za zapis ivice (redo paste-a je vraća).
+            public bool m_HasNetColor;
+            public Game.Rendering.ColorSet m_NetColor;
+
             // Ovaj zapis je farbana površina (poligon), ne objekat.
             public bool m_IsArea;
 
@@ -627,7 +640,8 @@ namespace Copaste
                 {
                     m_ToolRaycastSystem.netLayerMask = Game.Net.Layer.Road | Game.Net.Layer.Pathway |
                         Game.Net.Layer.PublicTransportRoad | Game.Net.Layer.TrainTrack |
-                        Game.Net.Layer.TramTrack | Game.Net.Layer.SubwayTrack;
+                        Game.Net.Layer.TramTrack | Game.Net.Layer.SubwayTrack |
+                        (SelectFences ? Game.Net.Layer.NetFence : default);
                 }
 
                 m_ToolRaycastSystem.collisionMask = CollisionMask.OnGround | CollisionMask.Overground;
@@ -1050,6 +1064,7 @@ namespace Copaste
 
             m_Mode = Mode.Select;
             m_RelocateEntity = Entity.Null;
+            m_RelocateFollowers.Clear();
             m_SameFilterPrefab = Entity.Null;
             SetSameFilterName();
             m_HeightPickArmed = false;
@@ -1786,7 +1801,7 @@ namespace Copaste
 
                         TransformBuilding(entity, new float3(0f, delta, 0f), 0f, default);
                         ScheduleSubPropRestore(entity);
-                        m_DelayedSettle[entity] = 4;
+                        ScheduleDelayedSettle(entity);
                     }
 
                     continue;
@@ -1856,7 +1871,7 @@ namespace Copaste
             // Klik i hover moraju da se SLAŽU: ako bi klik na ovom mestu
             // pokupio NESELEKTOVAN čvor/segment/ogradu, selekcija ima
             // prednost nad hvatanjem (čvor na kraju selektovanog segmenta!).
-            if (SelectNetworks && TryPickNetAt(position, out Entity pickNode, out Entity pickEdge))
+            if (SelectAnyNets && TryPickNetAt(position, out Entity pickNode, out Entity pickEdge))
             {
                 if (pickNode != Entity.Null && !m_SelectedNodes.Contains(pickNode))
                 {
@@ -2735,6 +2750,13 @@ namespace Copaste
                     MatchSelectionAngle(hitEntity);
                     m_AnglePickArmed = false;
                 }
+                else if (m_AnglePickArmed && raycastValid &&
+                    TryPickAngleSource(hit.m_HitPosition, out float pickedYaw))
+                {
+                    // Uzor je put, raskrsnica ili ograda: pravac na mestu klika.
+                    MatchSelectionAngleTo(pickedYaw, true, Entity.Null, "road");
+                    m_AnglePickArmed = false;
+                }
                 else if (m_MirrorPickArmed && raycastValid &&
                     TryPerformMirrorPick(hitEntity, hit.m_HitPosition))
                 {
@@ -2961,7 +2983,7 @@ namespace Copaste
                         m_SelectedLanes.Add(clickedLane);
                     }
                 }
-                else if (SelectNetworks && TryPickNetAt(m_MarqueeStart, out Entity clickedNode, out Entity clickedNetEdge))
+                else if (SelectAnyNets && TryPickNetAt(m_MarqueeStart, out Entity clickedNode, out Entity clickedNetEdge))
                 {
                     // Klik na mrežu: čvor ima prednost u svom radijusu, inače
                     // segment. Shift dodaje/skida, isto kao ostalo.
@@ -3462,7 +3484,9 @@ namespace Copaste
             float3 boundsMax = new float3(float.MinValue);
             foreach (PastedRecord record in m_LastPreview)
             {
-                if (record.m_HasSeed || record.m_HasCustomColor || record.m_HasStack || record.m_HasElevation)
+                // Svaki objekat ima šta da se doteruje (bar zastavice visine).
+                if (record.m_HasSeed || record.m_HasCustomColor || record.m_HasStack || record.m_HasElevation ||
+                    (!record.m_IsArea && !record.m_IsLane && !record.m_IsNetEdge))
                 {
                     anyLook = true;
                 }
@@ -3854,10 +3878,17 @@ namespace Copaste
                     offsets[n] = nodes[n].m_Position.xz - centroid.xz;
                 }
 
+                Game.Areas.SurfaceLayer layer = GetSurfaceLayer(area);
+                if (layer != Game.Areas.SurfaceLayer.None)
+                {
+                    Dev($"copy surface {E(area)}: layer {layer}");
+                }
+
                 m_ClipboardAreas.Add(new AreaClipboardItem
                 {
                     m_Prefab = prefabRef.m_Prefab,
                     m_NodeOffsets = offsets,
+                    m_Layer = layer,
                 });
             }
         }
@@ -4001,6 +4032,7 @@ namespace Copaste
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_ColorVariation = GetColorVariation(entity),
                     m_HasStack = hasStack,
                     m_Stack = stack,
                     m_HasElevation = hasElevation,
@@ -4036,10 +4068,20 @@ namespace Copaste
             // custom boju originala. "Random varijacije": igra bira nasumično.
             bool keepLook = Mod.Settings == null || !Mod.Settings.RandomPasteVariation;
 
+            // Podignuto u paste modu (PgUp): kopija izvora koji po igri stoji
+            // na tlu (bez Elevation ili sa OnGround) ide bez zastavica, kao
+            // objekat koji Copaste podigne u selekciji, pa nema podnožja do
+            // terena. Bez podizanja kopija zadržava stanje izvora: na padini
+            // joj igra crta podnožje kao i originalu.
+            bool liftedInPaste = m_PasteHeightBoost > 0.5f;
+
             foreach (ClipboardItem item in m_Clipboard)
             {
                 float3 position = anchor + item.m_Offset;
                 position.y = PasteHeight(item, position, anchorTerrain, baseDelta, meanLift, ref heightData);
+                bool sourceStanding = !item.m_HasElevation ||
+                    (item.m_ElevationFlags & Game.Objects.ElevationFlags.OnGround) != 0;
+                bool clearFlags = liftedInPaste && sourceStanding;
                 m_LastPreview.Add(new PastedRecord
                 {
                     m_Prefab = item.m_Prefab,
@@ -4052,8 +4094,8 @@ namespace Copaste
                     m_CustomColor = item.m_CustomColor,
                     m_HasStack = item.m_HasStack,
                     m_Stack = item.m_Stack,
-                    m_HasElevation = item.m_HasElevation,
-                    m_ElevationFlags = item.m_ElevationFlags,
+                    m_HasElevation = clearFlags || item.m_HasElevation,
+                    m_ElevationFlags = clearFlags ? 0 : item.m_ElevationFlags,
 
                     // Plac prati Paste look: "Original" = tačna kopija placa
                     // izvora; "Random" = construction-ov nasumični fabrički.
@@ -4087,6 +4129,12 @@ namespace Copaste
                 definition.m_Elevation = math.max(0f, position.y - TerrainUtils.SampleHeight(ref heightData, position));
                 definition.m_Age = 0.5f;
 
+                // Varijacija boje ide uz Original izgled, kao seed i custom boja.
+                if (keepLook)
+                {
+                    definition.m_ColorVariationNumber = item.m_ColorVariation;
+                }
+
                 buffer.AddComponent(definitionEntity, creation);
                 buffer.AddComponent(definitionEntity, definition);
                 buffer.AddComponent(definitionEntity, default(Updated));
@@ -4107,6 +4155,10 @@ namespace Copaste
                 creation.m_Prefab = area.m_Prefab;
                 creation.m_RandomSeed = random.NextInt();
                 buffer.AddComponent(definitionEntity, creation);
+                if (area.m_Layer != Game.Areas.SurfaceLayer.None)
+                {
+                    buffer.AddComponent(definitionEntity, new Game.Areas.SurfaceLayerData(area.m_Layer));
+                }
 
                 DynamicBuffer<Game.Areas.Node> nodes = buffer.AddBuffer<Game.Areas.Node>(definitionEntity);
                 float2 areaCentroid = float2.zero;
@@ -4134,7 +4186,7 @@ namespace Copaste
             CreateLaneDefinitions(buffer, anchor, ref heightData, ref random, keepLook, baseDelta);
 
             // Putevi: isti pipeline, sa DisableMerge (inače se kopija raspadne).
-            CreateNetworkDefinitions(buffer, anchor, ref heightData, ref random, baseDelta);
+            CreateNetworkDefinitions(buffer, anchor, ref heightData, ref random, keepLook, baseDelta);
         }
 
         // Ctrl+klik: vrati sledećeg kandidata oko tačke pogotka. Ponovljeni klik
@@ -4457,10 +4509,9 @@ namespace Copaste
                 return;
             }
 
-            if (!SelectNetworks && (m_SelectedNodes.Count > 0 || m_SelectedNetEdges.Count > 0))
+            if ((m_SelectedNodes.Count > 0 || m_SelectedNetEdges.Count > 0) &&
+                m_SelectedNodes.RemoveAll(node => !NetChipAllows(node)) + m_SelectedNetEdges.RemoveAll(edge => !NetChipAllows(edge)) > 0)
             {
-                m_SelectedNodes.Clear();
-                m_SelectedNetEdges.Clear();
                 EndAlignSession();
                 m_StickyHandleIndex = -1;
                 m_StickyHandleEntity = Entity.Null;
@@ -4918,18 +4969,54 @@ namespace Copaste
         // OnGround, a renderer po toj zastavici propu u vazduhu rasteže
         // podnožje do terena ("BaseState"); izvor koji je Copaste podigao
         // tu zastavicu nema, pa kopija bez ovoga ne liči na njega.
+        private string m_DevTempElevationKey;
+
+        // Varijacija boje objekta (1.7). 0 kad je nema.
+        private byte GetColorVariation(Entity entity)
+        {
+            return EntityManager.TryGetComponent(entity, out Game.Rendering.MeshColorVariation variation)
+                ? variation.m_Number
+                : (byte)0;
+        }
+
+        // Sloj samostalne površine (1.7). None kad ga nema.
+        private Game.Areas.SurfaceLayer GetSurfaceLayer(Entity area)
+        {
+            return EntityManager.TryGetComponent(area, out Game.Areas.SurfaceLayerData layer)
+                ? layer.m_Layer
+                : Game.Areas.SurfaceLayer.None;
+        }
+
         private void ApplyElevationFlags(Entity entity, bool hasElevation, Game.Objects.ElevationFlags flags)
         {
-            if (!hasElevation ||
-                !EntityManager.TryGetComponent(entity, out Game.Objects.Elevation current) ||
+            // Izvor bez Elevation komponente stoji na tlu: kopija zadržava
+            // šta joj igra da (na padini OnGround i podnožje kao originalu).
+            // Kopija podignuta u paste modu stiže ovde sa zastavicama 0 iz
+            // zapisa (CreatePasteDefinitions).
+            if (!hasElevation)
+            {
+                return;
+            }
+
+            if (!EntityManager.TryGetComponent(entity, out Game.Objects.Elevation current) ||
                 current.m_Flags == flags)
             {
                 return;
             }
 
-            if (!EntityManager.HasComponent<Temp>(entity))
+            if (DevLogOn)
             {
-                Dev($"elevation flags: {E(entity)} {current.m_Flags} -> {flags} at {current.m_Elevation:F2}");
+                // Temp se pravi svaki frejm: linija samo kad se promeni stanje.
+                string devKey = $"{current.m_Flags} -> {flags} at {math.round(current.m_Elevation * 2f) / 2f:F1}";
+                if (!EntityManager.HasComponent<Temp>(entity))
+                {
+                    Dev($"elevation flags: {E(entity)} {current.m_Flags} -> {flags} at {current.m_Elevation:F2}");
+                }
+                else if (devKey != m_DevTempElevationKey)
+                {
+                    m_DevTempElevationKey = devKey;
+                    Dev($"elevation flags (temp): {devKey}");
+                }
             }
 
             current.m_Flags = flags;
@@ -5442,6 +5529,7 @@ namespace Copaste
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_ColorVariation = GetColorVariation(entity),
                     m_HasStack = hasStack,
                     m_Stack = stack,
                     m_SurfaceSigs = CaptureLotSigsForSnapshot(entity, transform),
@@ -5502,6 +5590,7 @@ namespace Copaste
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_ColorVariation = GetColorVariation(entity),
                     m_HasStack = hasStack,
                     m_Stack = stack,
                     m_SurfaceSigs = CaptureLotSigsForSnapshot(entity, transform),
@@ -5560,6 +5649,7 @@ namespace Copaste
                     m_Seed = hasSeed ? seed.m_Seed : (ushort)0,
                     m_HasCustomColor = hasCustomColor,
                     m_CustomColor = customColor,
+                    m_ColorVariation = GetColorVariation(entity),
                     m_HasStack = hasStack,
                     m_Stack = stack,
                     m_SurfaceSigs = CaptureLotSigsForSnapshot(entity, transform),
@@ -6360,6 +6450,19 @@ namespace Copaste
             if (snapshot.m_HasStack && EntityManager.HasComponent<Game.Objects.Stack>(entity))
             {
                 EntityManager.SetComponentData(entity, snapshot.m_Stack);
+            }
+
+            if (snapshot.m_ColorVariation != 0)
+            {
+                Game.Rendering.MeshColorVariation variation = new Game.Rendering.MeshColorVariation(snapshot.m_ColorVariation);
+                if (EntityManager.HasComponent<Game.Rendering.MeshColorVariation>(entity))
+                {
+                    EntityManager.SetComponentData(entity, variation);
+                }
+                else
+                {
+                    EntityManager.AddComponentData(entity, variation);
+                }
             }
 
             // Zgrada: kao kod paste-a — pločnike i prilaze gradi SAMO
@@ -7462,7 +7565,7 @@ namespace Copaste
         // Uzor za visinu može da bude i čvor puta ili ograda pod kursorom.
         private bool TryPickHeightSource(float3 position, out float sourceY)
         {
-            if (TryPickNetAt(position, out Entity sourceNode, out Entity sourceEdge))
+            if (TryPickNetAt(position, out Entity sourceNode, out Entity sourceEdge, respectChips: false))
             {
                 if (sourceNode != Entity.Null &&
                     EntityManager.TryGetComponent(sourceNode, out Game.Net.Node nodeData))
@@ -7814,6 +7917,11 @@ namespace Copaste
                     {
                         lines.Add("EFLAGS|" + ((int)item.m_ElevationFlags).ToString(inv));
                     }
+
+                    if (item.m_ColorVariation != 0)
+                    {
+                        lines.Add("CVAR|" + item.m_ColorVariation.ToString(inv));
+                    }
                 }
 
                 // Farbane površine: "AREA|tip|ime|x,z;x,z;..." — stariji loaderi
@@ -7847,6 +7955,13 @@ namespace Copaste
                     lines.Add(areaHash.Length > 0
                         ? string.Join("|", new string[] { "AREA", areaType, areaName, areaHash, polygon.ToString() })
                         : string.Join("|", new string[] { "AREA", areaType, areaName, polygon.ToString() }));
+
+                    // Sloj važi za površinu iz PRETHODNE linije; stariji
+                    // loaderi liniju preskaču.
+                    if (area.m_Layer != Game.Areas.SurfaceLayer.None)
+                    {
+                        lines.Add("ALAYER|" + ((int)area.m_Layer).ToString(inv));
+                    }
                 }
 
                 // Ograde: "LANE|tip|ime|hash|seed|x,z,h;x,z,h;x,z,h;x,z,h" —
@@ -7988,6 +8103,13 @@ namespace Copaste
                         roadPoints.ToString(),
                         road.m_StartNodeIndex.ToString(inv) + "," + road.m_EndNodeIndex.ToString(inv),
                     }));
+
+                    // Boja ograde važi za PRETHODNU ROAD liniju; stariji
+                    // loaderi liniju preskaču.
+                    if (road.m_HasNetColor)
+                    {
+                        lines.Add("RCOLOR|" + SerializeColorSet(road.m_NetColor, inv));
+                    }
                 }
 
                 if (lines.Count <= 1)
@@ -8051,6 +8173,12 @@ namespace Copaste
                 // ili nedostajući prefab) — njen BLOT/BSURF blok se tada ignoriše.
                 bool lastItemSkipped = false;
 
+                // ALAYER važi samo za površinu iz neposredno prethodne AREA linije.
+                bool lastAreaAdded = false;
+
+                // RCOLOR važi samo za deonicu iz neposredno prethodne ROAD linije.
+                bool lastRoadAdded = false;
+
                 for (int i = 1; i < lines.Length; i++)
                 {
                     string[] parts = lines[i].Split('|');
@@ -8068,6 +8196,47 @@ namespace Copaste
                             ClipboardItem lotItem = items[items.Count - 1];
                             lotItem.m_SurfaceSigs = new List<SurfaceSig>();
                             items[items.Count - 1] = lotItem;
+                        }
+
+                        continue;
+                    }
+
+                    if (parts.Length == 2 && parts[0] == "RCOLOR")
+                    {
+                        if (lastRoadAdded && roadItems.Count > 0 &&
+                            TryParseColorSet(parts[1], inv, out Game.Rendering.ColorSet roadColor))
+                        {
+                            NetEdgeClipboardItem colorItem = roadItems[roadItems.Count - 1];
+                            colorItem.m_HasNetColor = true;
+                            colorItem.m_NetColor = roadColor;
+                            roadItems[roadItems.Count - 1] = colorItem;
+                        }
+
+                        continue;
+                    }
+
+                    if (parts.Length == 2 && parts[0] == "CVAR")
+                    {
+                        if (items.Count > 0 && !lastItemSkipped &&
+                            byte.TryParse(parts[1], System.Globalization.NumberStyles.Integer, inv, out byte colorVariation))
+                        {
+                            ClipboardItem variationItem = items[items.Count - 1];
+                            variationItem.m_ColorVariation = colorVariation;
+                            items[items.Count - 1] = variationItem;
+                        }
+
+                        continue;
+                    }
+
+                    if (parts.Length == 2 && parts[0] == "ALAYER")
+                    {
+                        if (lastAreaAdded && areaItems.Count > 0 &&
+                            int.TryParse(parts[1], System.Globalization.NumberStyles.Integer, inv, out int areaLayer) &&
+                            areaLayer > (int)Game.Areas.SurfaceLayer.None && areaLayer < (int)Game.Areas.SurfaceLayer.Count)
+                        {
+                            AreaClipboardItem layerItem = areaItems[areaItems.Count - 1];
+                            layerItem.m_Layer = (Game.Areas.SurfaceLayer)areaLayer;
+                            areaItems[areaItems.Count - 1] = layerItem;
                         }
 
                         continue;
@@ -8187,6 +8356,7 @@ namespace Copaste
                     // Farbana površina: "AREA|tip|ime|x,z;x,z;..." (5 polja = sa hash-om).
                     if ((parts.Length == 4 || parts.Length == 5) && parts[0] == "AREA")
                     {
+                        lastAreaAdded = false;
                         string areaHash = parts.Length == 5 ? parts[3] : null;
                         if (!TryResolveBlueprintPrefab(parts[1], parts[2], areaHash, out PrefabBase areaPrefab))
                         {
@@ -8223,6 +8393,7 @@ namespace Copaste
                                 m_Prefab = m_PrefabSystem.GetEntity(areaPrefab),
                                 m_NodeOffsets = offsets,
                             });
+                            lastAreaAdded = true;
                         }
 
                         continue;
@@ -8310,6 +8481,7 @@ namespace Copaste
 
                     if ((parts.Length == 6 || parts.Length == 7) && parts[0] == "ROAD")
                     {
+                        lastRoadAdded = false;
                         if (!TryResolveBlueprintPrefab(parts[1], parts[2], parts[3] == "-" ? null : parts[3], out PrefabBase roadPrefab))
                         {
                             missing++;
@@ -8394,6 +8566,7 @@ namespace Copaste
                             m_StartNodeIndex = startNodeIndex,
                             m_EndNodeIndex = endNodeIndex,
                         });
+                        lastRoadAdded = true;
                         continue;
                     }
 

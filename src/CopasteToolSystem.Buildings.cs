@@ -306,10 +306,21 @@ namespace Copaste
             // search stablima koja još ne vide pomerene prilaze — provera
             // promaši i "No car access" ume da ostane. Ponovni okidač sa svežim
             // stablima to čisti.
-            m_DelayedSettle[building] = 4;
+            ScheduleDelayedSettle(building);
         }
 
         private readonly Dictionary<Entity, int> m_DelayedSettle = new Dictionary<Entity, int>();
+
+        // Svaki novi teleport zgrade (pomeranje, visina, ugao, undo) kreće
+        // ciklus od početka: laki tap za par frejmova pa drugi pola sekunde
+        // kasnije. Bez resetovanja bi brzi niz undo-a zatekao drugi tap na
+        // čekanju, on bi se odigrao kao jedini i prerano, i zgrada bi ostala
+        // bez veze na put dok je igrač ponovo ne pomeri.
+        private void ScheduleDelayedSettle(Entity building)
+        {
+            m_DelayedSettle[building] = 4;
+            m_DelayedSettleSecondDone.Remove(building);
+        }
         private readonly List<Entity> m_DelayedSettleScratch = new List<Entity>();
 
         private void RunDelayedSettles()
@@ -372,6 +383,12 @@ namespace Copaste
                 }
 
                 Mod.Log.Info($"Copaste: delayed settle e{building.Index} roadEdge={(hasRoadEdge ? "ok" : "NULL")} secondTap={m_DelayedSettle.ContainsKey(building)}");
+                if (DevLogOn)
+                {
+                    Dev(EntityManager.TryGetComponent(building, out Game.Objects.Elevation settleElevation)
+                        ? $"settle elevation: {E(building)} {settleElevation.m_Flags} at {settleElevation.m_Elevation:F2}"
+                        : $"settle elevation: {E(building)} none");
+                }
             }
         }
 
@@ -654,6 +671,30 @@ namespace Copaste
         private Game.Objects.Transform m_RelocateOriginal;
         private bool m_RelocateSnapLogged;
 
+        // Više zgrada odjednom: prva obeležena je vodeća (nju lepi put i
+        // ona prati kursor), ostale idu kao kruto telo oko nje, sa istim
+        // pomakom i istim okretom oko njenog položaja.
+        private struct RelocateFollower
+        {
+            public Entity m_Entity;
+            public Game.Objects.Transform m_Original;
+        }
+
+        private readonly List<RelocateFollower> m_RelocateFollowers = new List<RelocateFollower>();
+
+        private bool AllSelectedAreMovableBuildings()
+        {
+            foreach (Entity entity in m_Selected)
+            {
+                if (!IsBuilding(entity) || !IsMovableBuilding(entity))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         // Zapis koji je TriggerRelocate gurnuo — cancel ga skida po referenci,
         // nikad "šta god je na vrhu" (panel akcije mogu da promene stek).
         private UndoRecord m_RelocateUndoRecord;
@@ -664,16 +705,15 @@ namespace Copaste
 
         public bool IsRelocating => m_Mode == Mode.Relocate;
 
-        // Dugme radi kad je selektovana tačno jedna gotova zgrada.
+        // Dugme radi kad su obeležene samo gotove zgrade, jedna ili više.
         public bool CanRelocate =>
             m_Mode == Mode.Select &&
-            m_Selected.Count == 1 &&
+            m_Selected.Count >= 1 &&
             m_SelectedSurfaces.Count == 0 &&
             m_SelectedLanes.Count == 0 &&
             m_SelectedNodes.Count == 0 &&
             m_SelectedNetEdges.Count == 0 &&
-            IsBuilding(m_Selected[0]) &&
-            IsMovableBuilding(m_Selected[0]);
+            AllSelectedAreMovableBuildings();
 
         public void TriggerRelocate()
         {
@@ -695,10 +735,13 @@ namespace Copaste
                 // Trag u logu umesto tihog odbijanja — najčešće: zgrada iz
                 // sveže vraćenog undo-a još "gradi" (UnderConstruction traje
                 // frejm-dva, uz pauziranu simulaciju i duže).
-                if (m_Selected.Count == 1 && IsBuilding(m_Selected[0]) &&
-                    EntityManager.HasComponent<Game.Objects.UnderConstruction>(m_Selected[0]))
+                foreach (Entity entity in m_Selected)
                 {
-                    Mod.Log.Info("Copaste: relocate refused — building still under construction");
+                    if (IsBuilding(entity) && EntityManager.HasComponent<Game.Objects.UnderConstruction>(entity))
+                    {
+                        Mod.Log.Info("Copaste: relocate refused — building still under construction");
+                        break;
+                    }
                 }
 
                 return;
@@ -725,6 +768,14 @@ namespace Copaste
 
             m_RelocateEntity = m_Selected[0];
             m_RelocateOriginal = transform;
+            m_RelocateFollowers.Clear();
+            for (int i = 1; i < m_Selected.Count; i++)
+            {
+                if (EntityManager.TryGetComponent(m_Selected[i], out Game.Objects.Transform followerTransform))
+                {
+                    m_RelocateFollowers.Add(new RelocateFollower { m_Entity = m_Selected[i], m_Original = followerTransform });
+                }
+            }
 
             // Undo zapis + snimak rasporeda pod-propova idu na ulazu; redo stek
             // se stavlja na stranu — odustajanje ga vraća netaknutog.
@@ -741,7 +792,7 @@ namespace Copaste
             m_SnapEdge = Entity.Null;
             m_RelocateSnapLogged = false;
             m_Mode = Mode.Relocate;
-            Dev($"relocate mode on: {E(m_RelocateEntity)}");
+            Dev($"relocate mode on: {E(m_RelocateEntity)} + {m_RelocateFollowers.Count} follower(s)");
         }
 
         private void CancelRelocate()
@@ -749,6 +800,17 @@ namespace Copaste
             MoveBuildingTo(m_RelocateEntity, m_RelocateOriginal);
             SettleBuilding(m_RelocateEntity);
             SweepOrphansAround(m_RelocateOriginal.m_Position, 48f);
+            foreach (RelocateFollower follower in m_RelocateFollowers)
+            {
+                if (EntityManager.Exists(follower.m_Entity))
+                {
+                    MoveBuildingTo(follower.m_Entity, follower.m_Original);
+                    SettleBuilding(follower.m_Entity);
+                    SweepOrphansAround(follower.m_Original.m_Position, 48f);
+                }
+            }
+
+            m_RelocateFollowers.Clear();
 
             // Ništa se nije promenilo — SVOJ zapis se skida po referenci
             // (ako ga je neko u međuvremenu potrošio, Remove je bezopasan no-op).
@@ -790,6 +852,7 @@ namespace Copaste
                 }
 
                 m_RelocateEntity = Entity.Null;
+                m_RelocateFollowers.Clear();
                 m_Mode = Mode.Select;
                 return;
             }
@@ -861,7 +924,18 @@ namespace Copaste
                 // varijanta je pravila trzav pomeraj i loš snap).
                 // Siročiće i zaostale fabrike (stari plac/prilaz) koje churn
                 // napravi čiste sweep-ovi na spuštanju.
-                TransformBuilding(m_RelocateEntity, moveDelta, yawDelta, current.m_Position, true);
+                float3 pivot = current.m_Position;
+                TransformBuilding(m_RelocateEntity, moveDelta, yawDelta, pivot, true);
+
+                // Pratioci: isti pomak, isti okret oko vodeće zgrade, pa
+                // blok ostaje kakav je bio i kad snap okrene vodeću uz put.
+                foreach (RelocateFollower follower in m_RelocateFollowers)
+                {
+                    if (EntityManager.Exists(follower.m_Entity))
+                    {
+                        TransformBuilding(follower.m_Entity, moveDelta, yawDelta, pivot, true);
+                    }
+                }
             }
 
             // Klik: spusti zgradu — završni settle pa nazad u selekciju.
@@ -871,6 +945,16 @@ namespace Copaste
 
                 // Siročići vise na STAROJ lokaciji — počisti krug oko nje.
                 SweepOrphansAround(m_RelocateOriginal.m_Position, 48f);
+                foreach (RelocateFollower follower in m_RelocateFollowers)
+                {
+                    if (EntityManager.Exists(follower.m_Entity))
+                    {
+                        SettleBuilding(follower.m_Entity);
+                        SweepOrphansAround(follower.m_Original.m_Position, 48f);
+                    }
+                }
+
+                m_RelocateFollowers.Clear();
 
                 if (!m_SoundQuery.IsEmptyIgnoreFilter)
                 {
@@ -886,6 +970,19 @@ namespace Copaste
             }
         }
 
+        private bool IsRelocateFollower(Entity entity)
+        {
+            foreach (RelocateFollower follower in m_RelocateFollowers)
+            {
+                if (follower.m_Entity == entity)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // Da li raycast pogodak pripada zgradi koja se upravo premešta —
         // direktno ili kroz lanac vlasništva (pod-prop, pod-mreža placa).
         private bool RelocateRayHitSelf(Entity hitEntity)
@@ -893,7 +990,7 @@ namespace Copaste
             Entity cursorEntity = hitEntity;
             for (int depth = 0; depth < 6 && cursorEntity != Entity.Null; depth++)
             {
-                if (cursorEntity == m_RelocateEntity)
+                if (cursorEntity == m_RelocateEntity || IsRelocateFollower(cursorEntity))
                 {
                     return true;
                 }
@@ -2038,6 +2135,9 @@ namespace Copaste
             // Vlasnik (zgrada/nadogradnja) za zgradine površine; Entity.Null
             // za samostalne farbane. Undo brisanja vraća i Owner vezu.
             public Entity m_Owner;
+
+            // Sloj površine (ispod ili iznad placa, od 1.7).
+            public Game.Areas.SurfaceLayer m_Layer;
         }
 
         private List<SurfaceSnapshot> SnapshotSurfaces(IEnumerable<Entity> areas)
@@ -2069,6 +2169,7 @@ namespace Copaste
                     m_Prefab = prefabRef.m_Prefab,
                     m_Nodes = copy,
                     m_Owner = surfaceOwner,
+                    m_Layer = GetSurfaceLayer(area),
                 });
             }
 
@@ -2200,6 +2301,12 @@ namespace Copaste
             {
                 area.m_Flags |= Game.Areas.AreaFlags.Complete;
                 EntityManager.SetComponentData(entity, area);
+            }
+
+            if (snapshot.m_Layer != Game.Areas.SurfaceLayer.None &&
+                EntityManager.HasComponent<Game.Areas.SurfaceLayerData>(entity))
+            {
+                EntityManager.SetComponentData(entity, new Game.Areas.SurfaceLayerData(snapshot.m_Layer));
             }
 
             // Zgradina površina se vraća NAZAD zgradi: Owner veza + upis u njen

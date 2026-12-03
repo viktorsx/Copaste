@@ -18,6 +18,17 @@ the curve and node positions plus `Updated` - the game regenerates the
 lanes. Chained fences share a container node, so a moved link stretches its
 neighbor's curve end to keep the joint closed.
 
+### Net fences (game version 1.7)
+
+The fences of the game's own fence tool are not containers but ordinary
+networks on `Game.Net.Layer.NetFence`. They share the road code path
+(selection, transforms, curve handles, copy and paste, undo, blueprints)
+and differ only in which chip admits them: `NetChipAllows` lets road layers
+through under **Networks** and `NetFence` under **Fences**, and turning a
+chip off drops only its own kind from the selection. Pasted ends connect
+through `NetUtils.CanConnect`, so a fence snaps to fences and never to a
+road. Lane alignment does not apply to them.
+
 ## Network selection & transforms
 
 Selection units are **nodes and edges**. A click prefers the node within
@@ -234,7 +245,8 @@ so the curve never jumps to the cursor.
 ## Lane alignment (LaneAlign.cs)
 
 With one road segment selected, a triangle sits beside each qualifying
-joint (a node with exactly two real arms). Clicking cycles the joint
+joint (a node with exactly two real arms). Net fences have no lanes and get
+no triangles. Clicking cycles the joint
 center → left → right:
 
 - Targets come from the **composition's lane layout**

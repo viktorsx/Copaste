@@ -87,32 +87,23 @@ A very special thank-you to **Biffa** (Biffa Plays Indie Games) and **ConflictNe
  <Screenshot Value="Properties/Screenshots/s10.jpg" />
  <Tag Value="Code Mod" />
  <ForumLink Value="https://forum.paradoxplaza.com/forum/threads/copaste-1-1-0-copy-paste-for-props-and-now-buildings.1938698/" />
- <ModVersion Value="1.3.1" />
- <GameVersion Value="1.6.*" />
- <ChangeLog>Paste in place, road ends that snap and connect, copy feedback, align rotation, fine steps on Ctrl and a panel that folds, hand-tested in game before publishing.
+ <ModVersion Value="1.4.0" />
+ <GameVersion Value="1.7.*" />
+ <ChangeLog>The game's new fences, group Relocate, Align rotation to a road, and copies that keep the new 1.7 surface layers and colour variations, hand-tested in game before publishing.
 
 New
-- Paste in place: Ctrl+Shift+V or the In place button puts the copy exactly where it was copied from. It stays put while the mouse moves, Ctrl + arrows nudge it, a click places it
-- Road ends snap: a free end of a pasted road jumps onto a nearby junction or dead end and connects to it when placed, the same way the game's own road tool snaps. The Snap road ends switch in the Clipboard card turns it off
-- Copy feedback: the selection flashes, the game's select sound plays and the counter reads Copied for a moment. The new Instant paste switch (also in Options as Paste right after Copy) puts the copy on the cursor right away
-- Align rotation: pick a reference object and every selected prop or building turns to its angle in place (Shift+Home, or the Rotation button next to Ground and Height)
-- Fine steps on Ctrl: Ctrl+PgUp and Ctrl+PgDn move 10 cm, Ctrl with the rotate keys turns slowly, Ctrl+click on the panel arrows takes the fine step
-- Alt + right drag snaps the rotation to the angle in Rotate by; an empty field keeps the 45 degree steps
-- Panel cards fold: click a title to collapse a card, the dot next to it shows whether it is open, and the panel remembers the choice between sessions. A fresh install starts with only Selection open. The prop name row carries the type filter toggle, and the selected props list sits right under it
-- Pasted buildings are finished at once even while the game is paused, so they can be moved and connected without pressing play
+- The game's new fences (game version 1.7) can be selected, moved, bent, copied and deleted under the Fences filter, the same as the fences Copaste already handled. Copies keep the fence colour, pasted ends connect to other fences, and blueprints store them
+- Relocate takes several buildings at once: they follow the cursor as one group and the road snap turns the first one to face the road
+- Align rotation accepts a road or a fence as the reference: every selected object turns to the direction of the road at the clicked point, each one taking whichever of the two directions is closer to its own
 
 Changed
-- The rotate keys default to ; and ' because the game uses . for photo mode. Keys already rebound in Options stay as set
-- A selected road segment has two grab zones: the centre line bends the curve, the rest of the carriageway moves the whole segment with both of its nodes
-- A selected fence shows a blue circle at its middle. Click it and the green bend point appears, then a drag anywhere on the fence bends it; click it again and the fence body moves as a whole
-- The snap switches name what they snap: Snap buildings to roads and Snap road ends
+- Copaste needs game version 1.7
+- Copies of painted surfaces keep their layer, above or below the building lot, and copies of objects keep their colour variation
+- With Paste look Random, pasted fences take the fence's default colour. Original keeps the colour of the source
 
 Fixes
-- Props raised into the air keep their shape when copied, pasted, undone or loaded from a blueprint. The copy used to grow a base down to the ground
-- The ghost preview shows the source colours and shape in the same frame it appears, also while the mouse moves
-- A click on a curve handle without dragging no longer leaves an empty undo step
-- Redo of a pasted road that was attached to an existing junction leaves that junction's traffic lights and roundabout as they were
-- The panel says so when the mod's code did not load, instead of staying silent</ChangeLog>
+- A building raised during Paste in place keeps its shape instead of growing a stretched base down to the ground
+- Buildings stay connected to their road after several quick undos in a row</ChangeLog>
  <ExternalLink Type="github" Url="https://github.com/viktorsx/Copaste" />
  <ExternalLink Type="discord" Url="https://discord.gg/HTav7ARPs2" />
  <ExternalLink Type="kofi" Url="https://ko-fi.com/viktorsx" />

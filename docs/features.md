@@ -99,13 +99,15 @@ Available since 1.1.0, behind the Buildings filter chip.
   everything to the road automatically.
 - **Rotate** with right-drag (Alt snaps to 45 degrees), nudge with
   Ctrl+arrows, spin is skipped for buildings.
-- **Relocate (Tab or panel button)**: the selected building follows the
-  cursor with live road snapping, exactly like plopping a new one. Click
-  places it, Tab, right-click or Escape cancels and puts it back.
+- **Relocate (Tab or panel button)**: the selected buildings follow the
+  cursor with live road snapping, exactly like plopping a new one. Several
+  buildings move as one group, and the road snap turns the first one to face
+  the road. Click places them, Tab, right-click or Escape cancels and puts
+  them back.
 - **Height tools** work on buildings: PgUp/PgDn move the whole lot, End drops
   it to the surrounding terrain, Align height levels it with a reference
   object, Align rotation turns a movable building to a reference object's
-  angle.
+  angle or to the direction of a road.
 - **Copy and paste** whole groups of buildings. Pasted buildings finish
   construction at once, even while the game is paused, and come complete
   with sidewalks, driveways, road connection and attached props, so they can
@@ -154,6 +156,12 @@ Available since 1.1.0, behind the Buildings filter chip.
   manages those.
 - Height tools work on fences too: PgUp/PgDn raise and lower them (they hold
   the height on their own), End drops them back onto the terrain.
+- The fences of the game's own fence tool (game version 1.7) sit under the
+  same chip. They are small networks, so they behave like road segments:
+  click a segment or a joint, move it, bend it with the curve handles, copy
+  and paste it (pasted ends connect to other fences), delete it with undo.
+  Copies keep the fence colour with Paste look Original; Random gives them
+  the fence's default colour. Blueprints store the colour too.
 
 ## Networks
 

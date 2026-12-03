@@ -93,9 +93,11 @@ facing the road (building local +z toward it).
   by the yaw delta so the whole group follows. Manual RMB rotation is
   ignored while snapped. Toggle: hidden `RoadSnapPaste` setting, panel
   switch visible only while the Buildings filter is on.
-- **Relocate** (`Mode.Relocate`): the selected building follows the cursor
-  with full updates every frame (single building - no throttle; a 250 ms
-  tick was tried and felt awful), snapping when a road is near. Click
+- **Relocate** (`Mode.Relocate`): the selected buildings follow the cursor
+  with full updates every frame (no throttle; a 250 ms tick was tried and
+  felt awful), snapping when a road is near. The first selected building
+  leads and takes the snap; the others keep their offset and yaw relative
+  to it and move rigidly around it. Click
   settles and places; RMB/ESC restores the original transform and pops the
   undo record pushed on entry **by reference** (never blindly the top - 
   another record may have landed meanwhile). Rotation is deliberately
@@ -119,6 +121,9 @@ final writes, so `RoadConnectionSystem` can evaluate against search trees
 that do not yet contain the moved sub-nets - the check misses and the
 warning icon survives. `RunDelayedSettles` re-marks the building and its
 `Building.m_RoadEdge` once more ~4 frames later, when the trees are fresh.
+Every teleport of a building (drag release, relocate, undo, redo) restarts
+this two-step cycle, so a quick series of undos cannot leave a pending
+second step to run alone too early.
 
 ## Moving buildings (`CopasteToolSystem.Buildings.cs`)
 
@@ -334,6 +339,12 @@ definition entity per surface:
 query is `CreationDefinition + Node + Updated`), previews the surface as a
 Temp area and materializes it on apply. Group rotation rotates the polygon
 offsets in the XZ plane together with the objects.
+
+Since game version 1.7 a standalone surface carries
+`Game.Areas.SurfaceLayerData` (drawn below or above building lots). Copy,
+the undo snapshot and blueprints keep the layer, and the paste definition
+gets a `SurfaceLayerData` so `GenerateAreasSystem` writes it onto the new
+surface; without it the copy would land in the default layer.
 
 Post-paste, surfaces are resolved by prefab + polygon centroid (they have no
 `Transform`), which feeds undo. On resolution the `AreaFlags.Complete` flag is

@@ -224,6 +224,13 @@ namespace Copaste
         private bool TryGetLaneAlignSpot(Entity selectedEdge, int selectedEnd, out LaneAlignSpot spot)
         {
             spot = default;
+
+            // Ograda nema trake: poravnanje važi samo za puteve i šine.
+            if (IsNetFence(selectedEdge))
+            {
+                return false;
+            }
+
             if (!EntityManager.TryGetComponent(selectedEdge, out Game.Net.Edge edgeData) ||
                 !EntityManager.TryGetComponent(selectedEdge, out Game.Net.Curve curve))
             {

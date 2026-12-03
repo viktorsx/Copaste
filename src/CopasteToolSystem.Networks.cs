@@ -57,10 +57,16 @@ namespace Copaste
         // pokretne skupove; veći idu na tick + završni settle.
         private const int kNetFullMarkLimit = 16;
 
-        // Slojevi koje selekcija sme da dira; struja/cevi/ograde/markeri NE.
-        private const Game.Net.Layer kSelectableNetLayers =
+        // Slojevi puteva (čip Networks); struja/cevi/markeri NE.
+        private const Game.Net.Layer kRoadNetLayers =
             Game.Net.Layer.Road | Game.Net.Layer.Pathway | Game.Net.Layer.PublicTransportRoad |
             Game.Net.Layer.TrainTrack | Game.Net.Layer.TramTrack | Game.Net.Layer.SubwayTrack;
+
+        // Vanila ograde od 1.7 su samostalne mreže sa ovim slojem (čip Fences).
+        // Spajaju se samo sa ogradama i park kapijama (NetUtils.CanConnect).
+        private const Game.Net.Layer kFenceNetLayers = Game.Net.Layer.NetFence;
+
+        private const Game.Net.Layer kSelectableNetLayers = kRoadNetLayers | kFenceNetLayers;
 
         private readonly List<Entity> m_SelectedNodes = new List<Entity>();
         private readonly List<Entity> m_SelectedNetEdges = new List<Entity>();
@@ -182,6 +188,10 @@ namespace Copaste
             public bool m_HasUpgrade;
             public CompositionFlags m_Upgrade;
 
+            // Boja vanila ograde (NetCustomColorVariation).
+            public bool m_HasNetColor;
+            public Game.Rendering.ColorSet m_NetColor;
+
             // Element obrasca prefaba (Game.Net.Fixed): lanac takvih snimaka se
             // vraća kao jedan kurs, kako je i nastao.
             public bool m_HasFixed;
@@ -232,6 +242,10 @@ namespace Copaste
             public int m_EndNodeIndex;
             public bool m_HasUpgrade;
             public CompositionFlags m_Upgrade;
+
+            // Boja vanila ograde (NetCustomColorVariation).
+            public bool m_HasNetColor;
+            public Game.Rendering.ColorSet m_NetColor;
         }
 
         private readonly List<NetEdgeClipboardItem> m_ClipboardNetEdges = new List<NetEdgeClipboardItem>();
@@ -300,6 +314,43 @@ namespace Copaste
                 (netData.m_RequiredLayers & kSelectableNetLayers) != 0;
         }
 
+        // Biranje mreže prati čipove: putevi pod Networks, vanila ograde pod
+        // Fences. Ostale provere (snap krajeva, operacije nad selekcijom)
+        // čip ne gledaju.
+        private bool NetChipAllows(Entity entity)
+        {
+            if (!EntityManager.TryGetComponent(entity, out PrefabRef prefabRef) ||
+                !EntityManager.TryGetComponent(prefabRef.m_Prefab, out NetData netData))
+            {
+                return false;
+            }
+
+            return ((netData.m_RequiredLayers & kRoadNetLayers) != 0 && SelectNetworks) ||
+                ((netData.m_RequiredLayers & kFenceNetLayers) != 0 && SelectFences);
+        }
+
+        private static bool SelectAnyNets => SelectNetworks || SelectFences;
+
+        private bool IsNetFence(Entity entity)
+        {
+            return EntityManager.TryGetComponent(entity, out PrefabRef prefabRef) &&
+                EntityManager.TryGetComponent(prefabRef.m_Prefab, out NetData netData) &&
+                (netData.m_RequiredLayers & kFenceNetLayers) != 0;
+        }
+
+        // Boja vanila ograde (color picker u alatu igre).
+        private bool HasNetColor(Entity edge)
+        {
+            return EntityManager.HasComponent<Game.Net.NetCustomColorVariation>(edge);
+        }
+
+        private Game.Rendering.ColorSet GetNetColor(Entity edge)
+        {
+            return EntityManager.TryGetComponent(edge, out Game.Net.NetCustomColorVariation color)
+                ? color.m_ColorSet
+                : default;
+        }
+
         private bool IsSelectableNetNode(Entity node)
         {
             return EntityManager.Exists(node) &&
@@ -336,7 +387,9 @@ namespace Copaste
 
         // Klik: kroz net quad tree; čvor u svom radijusu ima prednost nad
         // ivicom (raskrsnicu je inače nemoguće uhvatiti — ivice je prekrivaju).
-        private bool TryPickNetAt(float3 position, out Entity node, out Entity edge)
+        // respectChips: selekcija prati čipove; uzor za visinu, ugao i
+        // ogledalo može da bude bilo koji put ili ograda.
+        private bool TryPickNetAt(float3 position, out Entity node, out Entity edge, bool respectChips = true)
         {
             node = Entity.Null;
             edge = Entity.Null;
@@ -364,7 +417,7 @@ namespace Copaste
                 Entity candidate = iterator.m_Results[i];
                 if (EntityManager.TryGetComponent(candidate, out Game.Net.Node nodeData))
                 {
-                    if (!IsSelectableNetNode(candidate) || !MatchesUndergroundMode(nodeData.m_Position))
+                    if (!IsSelectableNetNode(candidate) || (respectChips && !NetChipAllows(candidate)) || !MatchesUndergroundMode(nodeData.m_Position))
                     {
                         continue;
                     }
@@ -384,8 +437,15 @@ namespace Copaste
                 }
                 else if (EntityManager.TryGetComponent(candidate, out Game.Net.Curve curve))
                 {
-                    if (!IsSelectableNetEdge(candidate))
+                    if (!IsSelectableNetEdge(candidate) || (respectChips && !NetChipAllows(candidate)))
                     {
+                        // Razvoj: vanila ograda koju ne možemo da uzmemo, sa razlogom.
+                        if (DevLogOn && SelectFences && IsNetFence(candidate) &&
+                            MathUtils.Distance(curve.m_Bezier.xz, position.xz, out float _) <= kNetEdgePickThreshold)
+                        {
+                            Dev($"net fence {E(candidate)} not pickable: geometry={EntityManager.HasComponent<Game.Net.EdgeGeometry>(candidate)}, owner={EntityManager.HasComponent<Owner>(candidate)}, temp={EntityManager.HasComponent<Temp>(candidate)}");
+                        }
+
                         continue;
                     }
 
@@ -421,7 +481,7 @@ namespace Copaste
         // pozicija u okviru, ivica kad su joj OBA kraja unutra.
         private void CollectNetworksInMarquee()
         {
-            if (!SelectNetworks)
+            if (!SelectAnyNets)
             {
                 return;
             }
@@ -488,7 +548,8 @@ namespace Copaste
                     if (!selectedNodes.Contains(candidate) &&
                         InBox(nodeData.m_Position.xz) &&
                         MatchesUndergroundMode(nodeData.m_Position) &&
-                        IsSelectableNetNode(candidate))
+                        IsSelectableNetNode(candidate) &&
+                        NetChipAllows(candidate))
                     {
                         m_SelectedNodes.Add(candidate);
                         selectedNodes.Add(candidate);
@@ -502,7 +563,8 @@ namespace Copaste
                     // promašio mali okvir postavljen između dva uzorka.)
                     if (!selectedEdges.Contains(candidate) &&
                         EntityManager.TryGetComponent(candidate, out Game.Net.Curve edgeCurve) &&
-                        IsSelectableNetEdge(candidate))
+                        IsSelectableNetEdge(candidate) &&
+                        NetChipAllows(candidate))
                     {
                         if (!MatchesUndergroundMode(LaneMidpoint(edgeCurve.m_Bezier)))
                         {
@@ -1283,7 +1345,7 @@ namespace Copaste
             {
                 m_LaneHoverEntity = hoverLane;
             }
-            else if (SelectNetworks && TryPickNetAt(position, out Entity hoverNode, out Entity hoverEdge))
+            else if (SelectAnyNets && TryPickNetAt(position, out Entity hoverNode, out Entity hoverEdge))
             {
                 if (hoverNode != Entity.Null && !m_SelectedNodes.Contains(hoverNode))
                 {
@@ -1853,6 +1915,8 @@ namespace Copaste
                     m_HeightOffsets = heights,
                     m_HasUpgrade = hasUpgrade,
                     m_Upgrade = upgradeFlags,
+                    m_HasNetColor = HasNetColor(chainEdges[0]),
+                    m_NetColor = GetNetColor(chainEdges[0]),
                     m_StartNodeIndex = CaptureNetNode(chainStart, centroid, centroidTerrain, nodeIndices),
                     m_EndNodeIndex = CaptureNetNode(chainEnd, centroid, centroidTerrain, nodeIndices),
                 });
@@ -2302,6 +2366,8 @@ namespace Copaste
                     m_HeightOffsets = heights,
                     m_HasUpgrade = hasUpgrade,
                     m_Upgrade = upgradeFlags,
+                    m_HasNetColor = HasNetColor(edge),
+                    m_NetColor = GetNetColor(edge),
                     m_StartNodeIndex = CaptureNetNode(edgeData.m_Start, centroid, centroidTerrain, nodeIndices),
                     m_EndNodeIndex = CaptureNetNode(edgeData.m_End, centroid, centroidTerrain, nodeIndices),
                 });
@@ -2644,7 +2710,7 @@ namespace Copaste
         }
 
         // Paste definicije za puteve.
-        private void CreateNetworkDefinitions(EntityCommandBuffer buffer, float3 anchor, ref TerrainHeightData heightData, ref Unity.Mathematics.Random random, float baseDelta)
+        private void CreateNetworkDefinitions(EntityCommandBuffer buffer, float3 anchor, ref TerrainHeightData heightData, ref Unity.Mathematics.Random random, bool keepLook, float baseDelta)
         {
             m_WeldScratch.Clear();
 
@@ -2780,6 +2846,12 @@ namespace Copaste
                     buffer.AddComponent(definitionEntity, new Game.Net.Upgraded { m_Flags = item.m_Upgrade });
                 }
 
+                // Boja ograde ide uz Original izgled; pod Random igra daje boju prefaba.
+                if (keepLook && item.m_HasNetColor)
+                {
+                    buffer.AddComponent(definitionEntity, new Game.Tools.ColorVariationDefinition { m_ColorSet = item.m_NetColor });
+                }
+
                 buffer.AddComponent(definitionEntity, default(Updated));
 
                 // Prefab za node-upgrade definiciju ovog cvora (prva deonica
@@ -2794,6 +2866,8 @@ namespace Copaste
                     m_IsNetEdge = true,
                     m_HasUpgrade = item.m_HasUpgrade,
                     m_Upgrade = item.m_Upgrade,
+                    m_HasNetColor = item.m_HasNetColor,
+                    m_NetColor = item.m_NetColor,
                     m_StartNodeIndex = item.m_StartNodeIndex,
                     m_EndNodeIndex = item.m_EndNodeIndex,
                     m_ClipboardGeneration = m_ClipboardNetGeneration,
@@ -3687,6 +3761,8 @@ namespace Copaste
                     m_Prefab = first.m_Prefab,
                     m_HasUpgrade = first.m_HasUpgrade,
                     m_Upgrade = first.m_Upgrade,
+                    m_HasNetColor = first.m_HasNetColor,
+                    m_NetColor = first.m_NetColor,
                     m_HadElevation = first.m_HadElevation,
                     m_Elevation = first.m_Elevation,
                     m_StartNode = chainStartNode,
@@ -3850,6 +3926,11 @@ namespace Copaste
                     buffer.AddComponent(definitionEntity, new Game.Net.Upgraded { m_Flags = snapshot.m_Upgrade });
                 }
 
+                if (snapshot.m_HasNetColor)
+                {
+                    buffer.AddComponent(definitionEntity, new Game.Tools.ColorVariationDefinition { m_ColorSet = snapshot.m_NetColor });
+                }
+
                 buffer.AddComponent(definitionEntity, default(Updated));
 
                 // Zakaži prevezivanje istorije na novi (još nepostojeći) ID.
@@ -3953,6 +4034,8 @@ namespace Copaste
                             m_Prefab = record.m_Prefab,
                             m_HasUpgrade = record.m_HasUpgrade,
                             m_Upgrade = record.m_Upgrade,
+                            m_HasNetColor = record.m_HasNetColor,
+                            m_NetColor = record.m_NetColor,
                             m_HasNodePositions = true,
                             m_StartNodePos = record.m_StartNodeWorld,
                             m_EndNodePos = record.m_EndNodeWorld,
@@ -3997,6 +4080,8 @@ namespace Copaste
                     m_Prefab = prefabRef.m_Prefab,
                     m_HasUpgrade = record.m_HasUpgrade,
                     m_Upgrade = record.m_Upgrade,
+                    m_HasNetColor = HasNetColor(record.m_Resolved),
+                    m_NetColor = GetNetColor(record.m_Resolved),
                     m_HadElevation = hadElevation,
                     m_Elevation = hadElevation ? elevation.m_Elevation : default,
                     m_StartNode = startNode,
@@ -4447,6 +4532,8 @@ namespace Copaste
                     m_Prefab = prefabRef.m_Prefab,
                     m_HasUpgrade = hasUpgrade,
                     m_Upgrade = upgradeFlags,
+                    m_HasNetColor = HasNetColor(edge),
+                    m_NetColor = GetNetColor(edge),
                     m_HasFixed = hasFixed,
                     m_FixedIndex = hasFixed ? fixedData.m_Index : -1,
                     m_HadElevation = hadElevation,

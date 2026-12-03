@@ -30,8 +30,12 @@ rearrange the current selection: all of them push a single undo record
   selected and the tool is not in paste mode.
 
 The pick targets accept props, buildings, fences, road nodes and segments
-for height; for rotation the reference's `Transform` rotation is read, so
-any object with a transform qualifies as the reference.
+for height. For rotation the reference's `Transform` rotation is read, so
+any object with a transform qualifies; a road segment, junction or fence
+lends the direction of its curve at the clicked point (a junction uses its
+first arm), and each object turns to whichever of the two directions along
+the curve is closer to its current yaw. Reference picks ignore the
+selection filter chips: any road or fence under the cursor qualifies.
 
 ## Line
 

@@ -557,7 +557,7 @@ const register = (moduleRegistry) => {
         : heightPickArmed
         ? t("HINT_HEIGHT_PICK", "Click a prop to copy its height • RMB: cancel")
         : anglePickArmed
-        ? t("HINT_ANGLE_PICK", "Click an object to turn the selection to its angle • RMB: cancel")
+        ? t("HINT_ANGLE_PICK", "Click an object or a road to turn the selection to its angle • RMB: cancel")
         : alignPickArmed
         ? t("HINT_ALIGN_PICK", "Click a reference prop: row through it, all rotated like it • RMB: cancel")
         : t("HINT_SELECT", "Click/box: select • Ctrl+click: pick overlapped • Alt+drag: move one • Alt+wheel: spin each • RMB drag: rotate");
@@ -649,7 +649,7 @@ const register = (moduleRegistry) => {
             [["!Alt", "+", t("K_WHEEL", "Wheel")], t("HELP_EDIT_SPIN", "Spin each object in place")],
             [["PgUp", "PgDn", "End", "Home"], t("HELP_EDIT_HEIGHT", "Height, End to ground, Home to match another object")],
             [["!Ctrl", "+", "PgUp", "PgDn"], t("HELP_HEIGHT_FINE", "Fine steps of 10 cm")],
-            [["Shift+Home"], t("HELP_EDIT_MATCH_ANGLE", "Turn the selection to another object's angle")],
+            [["Shift+Home"], t("HELP_EDIT_MATCH_ANGLE", "Turn the selection to the angle of an object or a road")],
             [["!Ctrl", "+", t("K_ARROWS", "Arrows")], t("HELP_EDIT_NUDGE", "Nudge")],
             [["Del", "Ctrl+Z", "Ctrl+Y"], t("HELP_EDIT_UNDO", "Delete, undo, redo")],
             [["Tab"], t("HELP_EDIT_RELOCATE", "Relocate a building")],
@@ -944,7 +944,7 @@ const register = (moduleRegistry) => {
             { className: "copasteBtns" },
             actionBtn(
               t("RELOCATE", "Relocate"),
-              t("RELOCATE_TIP", "Move the selected building (Tab): it follows the cursor, road snap sets the facing. Click to place, Tab or right click to cancel. To rotate freely, place it first and use RMB drag"),
+              t("RELOCATE_TIP", "Move the selected buildings (Tab): they follow the cursor as one group, road snap sets the facing of the first one. Click to place, Tab or right click to cancel. To rotate freely, place it first and use RMB drag"),
               relocateReady || relocating,
               () => trigger("copaste", "actionRelocate"),
               relocating,
@@ -962,7 +962,7 @@ const register = (moduleRegistry) => {
             { className: "copasteBtns copasteBtnsSmall" },
             actionBtn(t("GROUND", "Ground"), t("GROUND_TIP", "Snap selection to terrain (End)"), heightCount > 0 || pasteMode, () => trigger("copaste", "actionSnapGround"), false, undefined, "ground.svg"),
             actionBtn(t("MATCHH", "Height"), t("MATCHH_TIP", "Pick an object, the whole selection takes its height (Home)"), heightCount > 0 && !pasteMode, () => trigger("copaste", "actionMatchHeight"), heightPickArmed, undefined, "matchh.svg"),
-            actionBtn(t("MATCHA", "Rotation"), t("MATCHA_TIP", "Pick an object, every selected object turns to its angle (Shift+Home)"), selected > 0 && !pasteMode, () => trigger("copaste", "actionMatchAngle"), anglePickArmed, undefined, "matcha.svg")
+            actionBtn(t("MATCHA", "Rotation"), t("MATCHA_TIP", "Pick an object or a road, every selected object turns to its angle (Shift+Home)"), selected > 0 && !pasteMode, () => trigger("copaste", "actionMatchAngle"), anglePickArmed, undefined, "matcha.svg")
           ),
           h(
             "div",

@@ -12,6 +12,7 @@
 namespace Copaste
 {
     using Colossal.Entities;
+    using Colossal.Mathematics;
     using System.Collections.Generic;
     using Game.Common;
     using Game.Input;
@@ -78,11 +79,60 @@ namespace Copaste
                 return;
             }
 
-            float targetYaw = YawOf(sourceTransform.m_Rotation);
+            MatchSelectionAngleTo(YawOf(sourceTransform.m_Rotation), false, sourceEntity, $"e{sourceEntity.Index}");
+        }
 
+        // Uzor može da bude i put, raskrsnica ili ograda: pravac krive na
+        // mestu klika (na čvoru pravac prve deonice koja ulazi u njega).
+        private bool TryPickAngleSource(float3 position, out float yaw)
+        {
+            if (TryPickNetAt(position, out Entity sourceNode, out Entity sourceEdge, respectChips: false))
+            {
+                if (sourceNode != Entity.Null)
+                {
+                    GetNodeRealEdges(sourceNode, out Entity arm, out Entity _);
+                    if (arm != Entity.Null &&
+                        EntityManager.TryGetComponent(arm, out Game.Net.Edge armEdge) &&
+                        EntityManager.TryGetComponent(arm, out Game.Net.Curve armCurve))
+                    {
+                        float2 armDirection = math.normalizesafe(MathUtils.Tangent(armCurve.m_Bezier, armEdge.m_Start == sourceNode ? 0f : 1f).xz, new float2(0f, 1f));
+                        yaw = math.atan2(armDirection.x, armDirection.y);
+                        return true;
+                    }
+                }
+
+                if (sourceEdge != Entity.Null &&
+                    EntityManager.TryGetComponent(sourceEdge, out Game.Net.Curve edgeCurve))
+                {
+                    MathUtils.Distance(edgeCurve.m_Bezier, position, out float t);
+                    float2 edgeDirection = math.normalizesafe(MathUtils.Tangent(edgeCurve.m_Bezier, t).xz, new float2(0f, 1f));
+                    yaw = math.atan2(edgeDirection.x, edgeDirection.y);
+                    return true;
+                }
+            }
+
+            if (TryPickLaneAt(position, out Entity sourceLane) &&
+                EntityManager.TryGetComponent(sourceLane, out Game.Net.Curve laneCurve))
+            {
+                MathUtils.Distance(laneCurve.m_Bezier, position, out float laneT);
+                float2 laneDirection = math.normalizesafe(MathUtils.Tangent(laneCurve.m_Bezier, laneT).xz, new float2(0f, 1f));
+                yaw = math.atan2(laneDirection.x, laneDirection.y);
+                return true;
+            }
+
+            yaw = 0f;
+            return false;
+        }
+
+        // Put nema prednju stranu: uz allowFlip svaki objekat ide na onaj od
+        // dva pravca duž puta koji mu je bliži, pa klupa okrenuta ka putu
+        // ostaje okrenuta ka putu.
+        private void MatchSelectionAngleTo(float targetYaw, bool allowFlip, Entity sourceEntity, string sourceLabel)
+        {
             // Prvo popis onoga što se stvarno okreće: bez promene nema ni
             // undo zapisa ni Updated na nedirnutim stvarima.
             List<Entity> targets = new List<Entity>();
+            List<float> deltas = new List<float>();
             foreach (Entity entity in m_Selected)
             {
                 if (entity == sourceEntity ||
@@ -93,11 +143,20 @@ namespace Copaste
                     continue;
                 }
 
-                float d = targetYaw - YawOf(candidate.m_Rotation);
-                d = math.atan2(math.sin(d), math.cos(d));
+                float d = AngleDelta(targetYaw, YawOf(candidate.m_Rotation));
+                if (allowFlip)
+                {
+                    float flipped = AngleDelta(targetYaw + math.PI, YawOf(candidate.m_Rotation));
+                    if (math.abs(flipped) < math.abs(d))
+                    {
+                        d = flipped;
+                    }
+                }
+
                 if (math.abs(d) >= 0.0005f)
                 {
                     targets.Add(entity);
+                    deltas.Add(d);
                 }
             }
 
@@ -108,11 +167,11 @@ namespace Copaste
 
             PushTransformUndo();
 
-            foreach (Entity entity in targets)
+            for (int i = 0; i < targets.Count; i++)
             {
+                Entity entity = targets[i];
                 Game.Objects.Transform transform = EntityManager.GetComponentData<Game.Objects.Transform>(entity);
-                float delta = targetYaw - YawOf(transform.m_Rotation);
-                delta = math.atan2(math.sin(delta), math.cos(delta));
+                float delta = deltas[i];
 
                 if (IsBuilding(entity))
                 {
@@ -125,7 +184,7 @@ namespace Copaste
 
                         TransformBuilding(entity, float3.zero, delta, transform.m_Position);
                         ScheduleSubPropRestore(entity);
-                        m_DelayedSettle[entity] = 4;
+                        ScheduleDelayedSettle(entity);
                     }
 
                     continue;
@@ -138,7 +197,13 @@ namespace Copaste
             }
 
             SettleAfterRotation();
-            Mod.Log.Info($"Copaste: matched angle of {targets.Count} object(s) to e{sourceEntity.Index} ({math.degrees(targetYaw):F1}°)");
+            Mod.Log.Info($"Copaste: matched angle of {targets.Count} object(s) to {sourceLabel} ({math.degrees(targetYaw):F1}°)");
+        }
+
+        private static float AngleDelta(float target, float current)
+        {
+            float d = target - current;
+            return math.atan2(math.sin(d), math.cos(d));
         }
 
         // Je li ovog frejma pritisnut bilo koji taster za visinu (puni ili fini).

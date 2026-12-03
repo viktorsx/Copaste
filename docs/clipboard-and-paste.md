@@ -166,8 +166,20 @@ With the panel toggle on **Original** (default; persisted in settings as
 - After apply, `ApplyPastedFix` (below) writes the original `PseudoRandomSeed`
   and, for custom-colored items, `ApplyInstanceColors`.
 
+Since game version 1.7 two more values are kept with **Original**:
+
+- **`Game.Rendering.MeshColorVariation`** (a byte) picks a fixed colour
+  variation on some objects. Copy captures it and the paste definition sets
+  `ObjectDefinition.m_ColorVariationNumber`, which `GenerateObjectsSystem`
+  writes onto the new object; undo restores it on the recreated object.
+- **Fence colour.** The game's own fences are networks whose colour lives
+  in `NetCustomColorVariation` on the edge. Copy captures the colour set and
+  the edge definition gets a `Game.Tools.ColorVariationDefinition`, which
+  `GenerateEdgesSystem` turns back into the component. Undo and redo always
+  restore it.
+
 With **Random**, records carry no seed/color and the game's own randomization
-applies per stamp.
+applies per stamp; pasted fences take the fence's default colour.
 
 ## The kept look of raised props
 

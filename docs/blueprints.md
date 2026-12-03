@@ -57,6 +57,13 @@ because the field counts match no object format. See
 [clipboard-and-paste.md](clipboard-and-paste.md#the-kept-look-of-raised-props)
 for why the two values matter.
 
+**Colour variation and surface layer (v1.4.0):** `CVAR|n` may follow a
+prop line (after `EFLAGS` when present) and carries the source's
+`Game.Rendering.MeshColorVariation` number (1 to 255; not written for 0).
+`ALAYER|n` may follow an `AREA` line and carries the surface's
+`Game.Areas.SurfaceLayer` (Below or Above; not written for None); it applies
+only when the area line right before it was loaded. Older loaders skip both.
+
 **Painted surfaces (v1.1.0):** serialized as their own line type,
 `AREA|prefabType|prefabName|x,z;x,z;...` - the polygon as centroid-relative
 XZ pairs (`;`-separated, invariant culture). Loaders older than 1.1.0 skip
@@ -95,6 +102,12 @@ cannot ride in the NETNODE line, and a node can carry several.
 Malformed NETNODE lines keep their slot as a placeholder so later indices
 stay valid, and a NETMARK pointing at such a slot is dropped on load. Old
 loaders skip all three line types.
+
+**Fence colour (v1.4.0):** the game's own fences (game version 1.7) are
+networks and use the `ROAD` line. `RCOLOR|r,g,b,a;r,g,b,a;r,g,b,a` may
+follow a ROAD line with the segment's `NetCustomColorVariation` colour set
+(three colours, invariant culture). It applies only to the ROAD line right
+before it. Older loaders skip it.
 
 ## Saving
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.4.0] - 2026-12-03
+
+### Added
+- **The game's new fences** (game version 1.7) can be selected, moved, bent, copied and deleted under the **Fences** filter, the same as the fences Copaste already handled. Copies keep the fence colour, pasted ends connect to other fences, and blueprints store them
+- **Relocate** takes several buildings at once: they follow the cursor as one group and the road snap turns the first one to face the road (#17)
+- **Align rotation** accepts a road or a fence as the reference: every selected object turns to the direction of the road at the clicked point, each one taking whichever of the two directions is closer to its own (#18)
+
+### Changed
+- Copaste needs game version 1.7
+- Copies of painted surfaces keep their layer, above or below the building lot, and copies of objects keep their colour variation
+- With Paste look **Random**, pasted fences take the fence's default colour. **Original** keeps the colour of the source
+
+### Fixes
+- A building raised during Paste in place keeps its shape instead of growing a stretched base down to the ground (#15)
+- Buildings stay connected to their road after several quick undos in a row
+
 ## [1.3.1] - 2026-11-08
 
 ### Added
