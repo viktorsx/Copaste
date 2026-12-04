@@ -87,23 +87,12 @@ A very special thank-you to **Biffa** (Biffa Plays Indie Games) and **ConflictNe
  <Screenshot Value="Properties/Screenshots/s10.jpg" />
  <Tag Value="Code Mod" />
  <ForumLink Value="https://forum.paradoxplaza.com/forum/threads/copaste-1-1-0-copy-paste-for-props-and-now-buildings.1938698/" />
- <ModVersion Value="1.4.0" />
+ <ModVersion Value="1.4.1" />
  <GameVersion Value="1.7.*" />
- <ChangeLog>The game's new fences, group Relocate, Align rotation to a road, and copies that keep the new 1.7 surface layers and colour variations, hand-tested in game before publishing.
-
-New
-- The game's new fences (game version 1.7) can be selected, moved, bent, copied and deleted under the Fences filter, the same as the fences Copaste already handled. Copies keep the fence colour, pasted ends connect to other fences, and blueprints store them
-- Relocate takes several buildings at once: they follow the cursor as one group and the road snap turns the first one to face the road
-- Align rotation accepts a road or a fence as the reference: every selected object turns to the direction of the road at the clicked point, each one taking whichever of the two directions is closer to its own
-
-Changed
-- Copaste needs game version 1.7
-- Copies of painted surfaces keep their layer, above or below the building lot, and copies of objects keep their colour variation
-- With Paste look Random, pasted fences take the fence's default colour. Original keeps the colour of the source
+ <ChangeLog>A small fix for a key conflict.
 
 Fixes
-- A building raised during Paste in place keeps its shape instead of growing a stretched base down to the ground
-- Buildings stay connected to their road after several quick undos in a row</ChangeLog>
+- Copaste no longer reserves the M key, so other mods that use M work without a conflict warning in the key settings</ChangeLog>
  <ExternalLink Type="github" Url="https://github.com/viktorsx/Copaste" />
  <ExternalLink Type="discord" Url="https://discord.gg/HTav7ARPs2" />
  <ExternalLink Type="kofi" Url="https://ko-fi.com/viktorsx" />

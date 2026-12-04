@@ -65,7 +65,6 @@ namespace Copaste
         public const string kRotateRightAction = "CopasteRotateRight";
         public const string kRotateLeftFineAction = "CopasteRotateLeftFine";
         public const string kRotateRightFineAction = "CopasteRotateRightFine";
-        public const string kMirrorAction = "CopasteMirror";
         public const string kMatchAngleAction = "CopasteMatchAngle";
         public const string kPasteInPlaceAction = "CopastePasteInPlace";
         public const string kRaiseFineAction = "CopasteRaiseFine";
@@ -91,13 +90,6 @@ namespace Copaste
         [SettingsUIKeyboardBinding(BindingKeyboard.V, kPasteInPlaceAction, ctrl: true, shift: true)]
         [SettingsUISection(kKeybindingsTab, kClipboardGroup)]
         public ProxyBinding PasteInPlaceBinding { get; set; }
-
-        // Ogledalo je u izradi: veza postoji (prevodi je pominju), ali je
-        // skrivena i taster ništa ne radi dok se ne doradi.
-        [SettingsUIKeyboardBinding(BindingKeyboard.M, kMirrorAction)]
-        [SettingsUISection(kKeybindingsTab, kClipboardGroup)]
-        [SettingsUIHidden]
-        public ProxyBinding MirrorBinding { get; set; }
 
         [SettingsUIKeyboardBinding(BindingKeyboard.Delete, kDeleteAction)]
         [SettingsUISection(kKeybindingsTab, kEditingGroup)]

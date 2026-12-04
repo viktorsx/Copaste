@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.1] - 2026-12-05
+
+### Fixes
+- Copaste no longer reserves the M key, so other mods that use M work without a conflict warning in the key settings
+
 ## [1.4.0] - 2026-12-03
 
 ### Added

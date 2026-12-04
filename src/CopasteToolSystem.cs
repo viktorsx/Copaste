@@ -225,7 +225,6 @@ namespace Copaste
         private ProxyAction m_RaiseAction;
         private ProxyAction m_LowerAction;
         private ProxyAction m_RotateLeftAction;
-        private ProxyAction m_MirrorAction;
         private ProxyAction m_PasteInPlaceAction;
         private ProxyAction m_RotateRightAction;
         private ProxyAction m_RotateLeftFineAction;
@@ -822,7 +821,6 @@ namespace Copaste
             m_RaiseAction = Mod.Settings.GetAction(CopasteSettings.kRaiseAction);
             m_LowerAction = Mod.Settings.GetAction(CopasteSettings.kLowerAction);
             m_RotateLeftAction = Mod.Settings.GetAction(CopasteSettings.kRotateLeftAction);
-            m_MirrorAction = Mod.Settings.GetAction(CopasteSettings.kMirrorAction);
             m_PasteInPlaceAction = Mod.Settings.GetAction(CopasteSettings.kPasteInPlaceAction);
             m_RotateRightAction = Mod.Settings.GetAction(CopasteSettings.kRotateRightAction);
             m_RotateLeftFineAction = Mod.Settings.GetAction(CopasteSettings.kRotateLeftFineAction);
@@ -941,7 +939,6 @@ namespace Copaste
             m_RaiseAction.shouldBeEnabled = true;
             m_LowerAction.shouldBeEnabled = true;
             m_RotateLeftAction.shouldBeEnabled = true;
-            m_MirrorAction.shouldBeEnabled = true;
             m_PasteInPlaceAction.shouldBeEnabled = true;
             m_RotateRightAction.shouldBeEnabled = true;
             m_RotateLeftFineAction.shouldBeEnabled = true;
@@ -984,7 +981,6 @@ namespace Copaste
             m_RaiseAction.shouldBeEnabled = false;
             m_LowerAction.shouldBeEnabled = false;
             m_RotateLeftAction.shouldBeEnabled = false;
-            m_MirrorAction.shouldBeEnabled = false;
             m_PasteInPlaceAction.shouldBeEnabled = false;
             m_RotateRightAction.shouldBeEnabled = false;
             m_RotateLeftFineAction.shouldBeEnabled = false;
